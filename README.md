@@ -7,7 +7,7 @@ It is what a keeper of sessions (the devkit, or a room on a server) stands on, i
 npm install github:tomatonapp/session-service
 ```
 
-Changes from outside are not taken. A security problem is reported as [`SECURITY.md`](SECURITY.md) says.
+Changes from outside are not taken. A security problem is reported as [`SECURITY.md`](https://github.com/tomatonapp/session-service/blob/main/SECURITY.md) says.
 
 `@tomatonapp/session-service` keeps a session in a SQLite database between the calls that proceed it. `tomaton/` proceeds a session in memory (the sequencer, the recorder, an agent actor, each stored as plain JSON and resumed from it); this package keeps those values in tables with Drizzle, resumes them for each call, and has them proceed. It is shaped for a room's Durable Object on the site, which runs each call in a call of its own; the devkit keeps a session the same way, in a SQLite file.
 
@@ -56,7 +56,7 @@ Not the session service's: who an actor is (a name, a person or an agent) and wh
 ## Building and installing
 
 - **The package is built to JavaScript and type declarations**, in `dist/`, which git ignores: `npm run build` (`tsc -p tsconfig.build.json`, which rewrites the `.ts` of each relative import to `.js`). `prepare` runs it, so npm builds the package when it installs it from git, and a clone is built by `npm install`. Node runs no `.ts` file inside `node_modules`, so an installed package runs what was built.
-- The build's root is the package's folder, not `src/`, since `src/session_tables.ts` imports `migrations/migrations.ts`: `dist/` holds `src/` without its tests, and that module. An installed package holds `dist/` alone (`files`).
+- The build's root is the package's folder, not `src/`, since `src/session_tables.ts` imports `migrations/migrations.ts`: `dist/` holds `src/` without its tests, and that module. An installed package holds `dist/` alone (`files`), so this README links to any other file of the package by its address on GitHub, which `src/test/markdown_links.test.ts` holds.
 - **Each entry of `exports` names the built files, and the sources under the condition `tomatonapp-sources`**, which a linked copy (a workspace, or `npm link`) is resolved with, so it runs from its sources with no build between an edit and its effect ([`tomaton`'s `docs/architecture.md`](https://github.com/tomatonapp/tomaton/blob/main/docs/architecture.md) says how each tool is told). A tool that is not told it reads `dist/`, which is out of date or missing; `src/test/index.test.ts` checks that `@tomatonapp/tomaton` is read from its sources where it is linked, and from its build where it is installed.
 - **It names `@tomatonapp/tomaton` by its repository** (`github:tomatonapp/tomaton`), which npm fetches and builds when it installs this package.
 
