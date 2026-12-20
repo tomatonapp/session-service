@@ -1,0 +1,45 @@
+{
+  "name": "@tomatonapp/session-service",
+  "version": "0.0.0",
+  "description": "A tomaton's session kept in a SQLite database and proceeded one call at a time.",
+  "license": "MIT",
+  "repository": "github:tomatonapp/session-service",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "tomatonapp-sources": "./src/index.ts",
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./node": {
+      "tomatonapp-sources": "./src/node/index.ts",
+      "types": "./dist/src/node/index.d.ts",
+      "default": "./dist/src/node/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "test": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
+    "migrations": "drizzle-kit generate && node src/node/write_migrations_module.ts migrations"
+  },
+  "dependencies": {
+    "@tomatonapp/tomaton": "github:tomatonapp/tomaton",
+    "drizzle-orm": "^0.45.4",
+    "effect": "^4.1.4"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "^26.6.6",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "~5.0.3"
+  }
+}

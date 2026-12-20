@@ -1,0 +1,19 @@
+# The package's three checks on every push, in a clone of it alone, with the other packages installed from their repositories.
+# Only in a public repository: a private one cannot install another private one, and its minutes are counted.
+name: check
+
+on: push
+
+jobs:
+  check:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --run

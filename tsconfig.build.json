@@ -1,0 +1,16 @@
+{
+	// Builds the package to JavaScript and type declarations in dist/, for an installed package, which Node cannot run from .ts.
+	// Its root is the package's folder, not src/, since src/session_tables.ts imports the migrations' module, migrations/migrations.ts: dist/ holds src/ and that.
+	// The tests are left out. Links are kept as they are, so that the package it imports, read from its sources where it is linked, stays one of node_modules/, which TypeScript checks against and does not compile into this build.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"rewriteRelativeImportExtensions": true,
+		"declaration": true,
+		"preserveSymlinks": true,
+		"rootDir": ".",
+		"outDir": "dist"
+	},
+	"include": ["src"],
+	"exclude": ["src/**/test"]
+}
