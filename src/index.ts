@@ -1,7 +1,7 @@
 /**
  * The session service: a session kept in a SQLite database between the calls
  * that proceed it, as a room keeps one, with its front door, the session
- * service, and each agent actor's service. `@tomatonapp/tomaton` proceeds a session;
+ * service, and each agent actor's service. `@tomatonapp/tomaton-v1` proceeds a session;
  * what is here keeps it in tables, and has it proceed one call at a time.
  *
  * It imports nothing of Node's own, so a Worker uses it as the devkit does;
@@ -23,7 +23,7 @@ export { type LiveSession, liveSessionOf, liveSessionOfFinishedRecord } from './
 export { sessionFailureOfAgent, AgentActorService } from './agent_actor_service.ts';
 export { ACTION_REFUSALS, ActionRefused, type SessionOpenedWith, SessionService, type SceneReport, type SceneStanding } from './session_service.ts';
 
-// The names of `@tomatonapp/tomaton` that the interface above mentions, as they are, so that whoever keeps a session needs no other package to spell them.
+// The names of `@tomatonapp/tomaton-v1` that the interface above mentions, as they are, so that whoever keeps a session needs no other package to spell them.
 export {
 	type TomatonAction,
 	TomatonFailed,
@@ -51,4 +51,4 @@ export {
 	type ValidAgent,
 	AUDIENCE,
 	type ShownViews,
-} from '@tomatonapp/tomaton';
+} from '@tomatonapp/tomaton-v1';

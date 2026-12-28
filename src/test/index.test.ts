@@ -2,8 +2,8 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as tomaton from '@tomatonapp/tomaton';
-import { pickUp, take, taker } from '@tomatonapp/tomaton/test';
+import * as tomaton from '@tomatonapp/tomaton-v1';
+import { pickUp, take, taker } from '@tomatonapp/tomaton-v1/test';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../package.json' with { type: 'json' };
@@ -40,7 +40,7 @@ const readFromOf = (file: string): 'sources' | 'build' | 'elsewhere' => {
 	return 'elsewhere';
 };
 
-/** The names the package exports again from `@tomatonapp/tomaton`, as they are. */
+/** The names the package exports again from `@tomatonapp/tomaton-v1`, as they are. */
 const FROM_TOMATON = [
 	'TomatonFailed',
 	'independentSeedsOf',
@@ -84,7 +84,7 @@ const proceedWithExports = ({ service, agentActorServices }: { readonly service:
 	});
 
 describe('@tomatonapp/session-service', () => {
-	it('exports the tables, their making, what a call is refused for, the live session, the two services and what they refuse, and the names of @tomatonapp/tomaton their interface mentions', () => {
+	it('exports the tables, their making, what a call is refused for, the live session, the two services and what they refuse, and the names of @tomatonapp/tomaton-v1 their interface mentions', () => {
 		expect(Object.keys(sessionService).sort()).toEqual(
 			[
 				'sessionStanding',
@@ -111,7 +111,7 @@ describe('@tomatonapp/session-service', () => {
 		);
 	});
 
-	it('exports again the names of @tomatonapp/tomaton as they are, so that a failure is told apart the same way whichever package it is imported from', () => {
+	it('exports again the names of @tomatonapp/tomaton-v1 as they are, so that a failure is told apart the same way whichever package it is imported from', () => {
 		expect(FROM_TOMATON.filter((name) => sessionService[name] !== tomaton[name])).toEqual([]);
 	});
 
@@ -122,9 +122,9 @@ describe('@tomatonapp/session-service', () => {
 		});
 	});
 
-	it('reads @tomatonapp/tomaton from its sources where it is linked, not from what its build wrote, and from its build where it is installed', () => {
-		const expected = isLinkedPackage('@tomatonapp/tomaton') ? 'sources' : 'build';
-		for (const entry of ['@tomatonapp/tomaton', '@tomatonapp/tomaton/test']) {
+	it('reads @tomatonapp/tomaton-v1 from its sources where it is linked, not from what its build wrote, and from its build where it is installed', () => {
+		const expected = isLinkedPackage('@tomatonapp/tomaton-v1') ? 'sources' : 'build';
+		for (const entry of ['@tomatonapp/tomaton-v1', '@tomatonapp/tomaton-v1/test']) {
 			const file = fileURLToPath(import.meta.resolve(entry));
 			expect({ readFrom: readFromOf(file), isThere: existsSync(file) }, entry).toEqual({ readFrom: expected, isThere: true });
 		}

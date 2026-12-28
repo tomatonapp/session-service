@@ -1,5 +1,5 @@
 /** The front door of one session kept in one database: what each call writes, gives and refuses, and that a session proceeded by the calls is the session proceeded in memory. */
-import { secretLineOf, seedsOf, AUDIENCE } from '@tomatonapp/tomaton';
+import { secretLineOf, seedsOf, AUDIENCE } from '@tomatonapp/tomaton-v1';
 import { asc } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';

@@ -9,7 +9,7 @@
  *
  * It knows nothing of names, of people, of agents or of when anyone is
  * asked: whoever chooses an actor's action submits it here. Its Effects run
- * synchronously, as those of `tomaton/src/session/` do.
+ * synchronously, as those of `tomaton-v1/src/session/` do.
  */
 import {
 	checkIsActorOrAudience,
@@ -26,7 +26,7 @@ import {
 	StoredActionSequencer,
 	StoredRecorder,
 	type ValidTomaton,
-} from '@tomatonapp/tomaton';
+} from '@tomatonapp/tomaton-v1';
 import { asc, count, eq } from 'drizzle-orm';
 import { Effect, Schema } from 'effect';
 import { type LiveSession, liveSessionOf } from './live_session.ts';

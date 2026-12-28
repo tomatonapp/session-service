@@ -17,7 +17,7 @@ import {
 	type ShownViews,
 	shownEndingOf,
 	shownViewsOf,
-} from '@tomatonapp/tomaton';
+} from '@tomatonapp/tomaton-v1';
 import { Effect } from 'effect';
 
 /** A session as one actor, or the audience, is shown it while it goes on: their entries of the lines it was made from, and how the session stands now. It holds only what that actor may see. */

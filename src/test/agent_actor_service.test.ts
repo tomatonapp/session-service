@@ -1,5 +1,5 @@
 /** One agent actor kept in a database: opening it, resuming it, the action it chooses and what it keeps, and how its failure ends a session. */
-import { TomatonFailed, AgentActor, ActorFailed, type ActorState } from '@tomatonapp/tomaton';
+import { TomatonFailed, AgentActor, ActorFailed, type ActorState } from '@tomatonapp/tomaton-v1';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { inTransaction } from '../session_tables.ts';

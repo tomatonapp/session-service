@@ -1,19 +1,19 @@
 /**
  * What the tests of the session service share: a session of the small tomaton of
- * `tomaton/`'s engine tests kept in a database in memory, with its small agent,
+ * `tomaton-v1/`'s engine tests kept in a database in memory, with its small agent,
  * proceeded call by call as a keeper proceeds one, and the same session
- * proceeded in memory with `tomaton/`'s sequencer to compare it with. The tomaton,
- * the agent and the session in memory are taken from `@tomatonapp/tomaton/test`.
+ * proceeded in memory with `tomaton-v1/`'s sequencer to compare it with. The tomaton,
+ * the agent and the session in memory are taken from `@tomatonapp/tomaton-v1/test`.
  */
-import { type SessionRecord, type ActorAction, type Seeds, secretLineOf, seedsOf, type ValidAgent } from '@tomatonapp/tomaton';
+import { type SessionRecord, type ActorAction, type Seeds, secretLineOf, seedsOf, type ValidAgent } from '@tomatonapp/tomaton-v1';
 import { Effect } from 'effect';
-import { changedTaker, type Draft, pickUp, proceededInMemory, runnable, validTaker } from '@tomatonapp/tomaton/test';
+import { changedTaker, type Draft, pickUp, proceededInMemory, runnable, validTaker } from '@tomatonapp/tomaton-v1/test';
 import { SessionService, type SceneReport } from '../session_service.ts';
 import type { SessionDatabase } from '../session_tables.ts';
 import { IN_MEMORY, openSessionDatabase } from '../node/index.ts';
 import { sessionFailureOfAgent, AgentActorService } from '../agent_actor_service.ts';
 
-export { changedTaker, type Draft, PASS, pickUp, proceededInMemory, runnable, take, validTaker } from '@tomatonapp/tomaton/test';
+export { changedTaker, type Draft, PASS, pickUp, proceededInMemory, runnable, take, validTaker } from '@tomatonapp/tomaton-v1/test';
 
 /** The key the tests name the small agent by. */
 export const TAKER = 'taker';
@@ -147,7 +147,7 @@ const validAgentsOf = ({ agentKeys, changed, tomaton }: Pick<Started, 'agentKeys
 	return agentKeys.map((agentKey) => (agentKey === undefined ? undefined : agentKey === TAKER ? taker : changedAgent));
 };
 
-/** The record of the same session proceeded in memory with `tomaton/`'s sequencer, with the `secret` line after its end, as the session service keeps it. */
+/** The record of the same session proceeded in memory with `tomaton-v1/`'s sequencer, with the `secret` line after its end, as the session service keeps it. */
 export const recordInMemoryOf = ({ agentKeys, seed = 5, changed, tomaton, personActions = [] }: Started & { readonly personActions?: ReadonlyArray<ActorAction> }): SessionRecord => {
 	const seeds: Seeds = seedsOf({ seed, actorCount: agentKeys.length });
 	const { sequencer, recorder } = proceededInMemory({ tomaton: runnable(tomaton), agents: validAgentsOf({ agentKeys, changed, tomaton }), seeds, personActions });

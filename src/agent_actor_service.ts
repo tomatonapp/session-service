@@ -19,7 +19,7 @@ import {
 	StoredAgentActor,
 	type ValidTomaton,
 	type ValidAgent,
-} from '@tomatonapp/tomaton';
+} from '@tomatonapp/tomaton-v1';
 import { eq } from 'drizzle-orm';
 import { Effect, Schema } from 'effect';
 import type { SessionDatabase } from './session_tables.ts';

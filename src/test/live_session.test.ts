@@ -1,5 +1,5 @@
 /** A session as one actor, or the audience, is shown it while it goes on: their views of some lines of its record, and what that actor may do now; and once it is over, from its record alone. */
-import { ActionSequencer, type SessionRecord, SessionRecorder, type ActorAction, secretLineOf, seedsOf, AUDIENCE, shownViewsOf } from '@tomatonapp/tomaton';
+import { ActionSequencer, type SessionRecord, SessionRecorder, type ActorAction, secretLineOf, seedsOf, AUDIENCE, shownViewsOf } from '@tomatonapp/tomaton-v1';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { type LiveSession, liveSessionOf, liveSessionOfFinishedRecord } from '../live_session.ts';

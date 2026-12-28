@@ -30,7 +30,7 @@
     "migrations": "drizzle-kit generate && node src/node/write_migrations_module.ts migrations"
   },
   "dependencies": {
-    "@tomatonapp/tomaton": "github:tomatonapp/tomaton",
+    "@tomatonapp/tomaton-v1": "github:tomatonapp/tomaton-v1",
     "drizzle-orm": "^0.45.4",
     "effect": "^4.1.4"
   },
