@@ -13,7 +13,7 @@ describe('secretLineOf', () => {
 
 describe('toJsonLines', () => {
 	const record: SessionRecord = [
-		{ type: 'start', views: [[1], [2]], audienceViews: [0] },
+		{ type: 'start', views: [[1], [2]], audienceViews: [0], revealedViews: [3] },
 		{ type: 'scene', scene: 1, actions: [] },
 		{ type: 'failed', scene: 2, failure: { type: 'tomaton', path: 'main.states.start', message: 'a\nb' } },
 		secretLineOf(SEEDS),

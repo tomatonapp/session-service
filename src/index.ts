@@ -27,7 +27,7 @@
  *   session/session_tomaton.ts    the rules of a session, run: its start, an action, who is active, the result, an actor's info
  *   session/action_sequencer.ts   the sequencer: what is submitted, and a scene performed
  *   session/agent_actor.ts        an agent as an actor, which chooses its action
- *   session/shown_session.ts      a record as one actor or the audience is shown it
+ *   session/shown_session.ts      a record as one actor or the audience is shown it, or revealed
  *   schema.ts                     the tables a session and its agent actors are kept in
  *   session_tables.ts             the database a session is kept in, an effect run in one transaction of it, and the making of its tables
  *   service_failures.ts           what a call is refused for, and a stored value that does not fit
@@ -43,12 +43,12 @@ export { sessionFailureOfAgent, AgentActorService } from './agent_actor_service.
 export { ACTION_REFUSALS, ActionRefused, type SessionApp, type SessionOpenedWith, SessionService, type SceneReport, type SceneStanding } from './session_service.ts';
 
 export { ActionSequencerRefused } from './session/action_sequencer.ts';
-export { type ActorAction, type ActorState, AUDIENCE, type TomatonAction } from './session/actors.ts';
+export { type ActorAction, type ActorState, AUDIENCE, REVEALED, type TomatonAction } from './session/actors.ts';
 export { ActorFailed } from './session/agent_actor.ts';
 export { independentSeedsOf, rootSeedCountOf, Seeds, SeedsRefused, seedsOf } from './session/seeds.ts';
 export { Refused, type SessionFailure } from './session/session_failure.ts';
 export { type RecordLine, type SessionRecord, toJsonLines } from './session/session_record.ts';
-export { RecordRefused, type ShownViews } from './session/shown_session.ts';
+export { readHasRevealedViews, RecordRefused, type ShownViews } from './session/shown_session.ts';
 
 // The names of `@tomatonapp/tomaton` that the interface above mentions, as they are, so that whoever keeps a session needs no other package to spell them.
 export { InvalidTomaton, TomatonFailed } from '@tomatonapp/tomaton';

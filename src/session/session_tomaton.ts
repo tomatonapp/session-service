@@ -72,9 +72,9 @@ const inputOf = ({ sessionTomaton: { actorCount, emptyAction }, about = {} }: { 
 const extractIn = <const Name extends string>({ sessionTomaton, state: { context }, input, extractors }: InState & { readonly input: CelObject; readonly extractors: ReadonlyArray<Name> }) =>
 	extractEffect({ tomaton: sessionTomaton.main.tomaton, context, input, extractors }).pipe(Effect.mapError(inFile('main')));
 
-/** What the last call showed everyone, for the very `input` it was given. */
+/** What the last call showed everyone, and what it leaves to reveal, for the very `input` it was given. */
 const readSessionViews = Effect.fnUntraced(function* ({ sessionTomaton, state, input }: InState & { readonly input: CelObject }) {
-	const sessionViews = (yield* extractIn({ sessionTomaton, state, input, extractors: ['views', 'audienceViews'] })) as unknown as SessionViews;
+	const sessionViews = (yield* extractIn({ sessionTomaton, state, input, extractors: ['views', 'audienceViews', 'revealedViews'] })) as unknown as SessionViews;
 	yield* checkSessionViews({ sessionViews, actorCount: sessionTomaton.actorCount });
 	return sessionViews;
 });

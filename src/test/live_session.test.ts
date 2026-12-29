@@ -1,10 +1,10 @@
 /** A session as one actor, or the audience, is shown it while it goes on: their views of some lines of its record, and what that actor may do now; and once it is over, from its record alone. */
-import { PASS, take, type TestApp } from '@tomatonapp/tomaton-app/test';
+import { guess, ownNumber, PASS, take, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { type LiveSession, liveSessionOf, liveSessionOfFinishedRecord } from '../live_session.ts';
 import type { ActionSequencer } from '../session/action_sequencer.ts';
-import { type ActorAction, AUDIENCE } from '../session/actors.ts';
+import { type ActorAction, AUDIENCE, REVEALED } from '../session/actors.ts';
 import { seedsOf } from '../session/seeds.ts';
 import { type SessionRecord, secretLineOf } from '../session/session_record.ts';
 import { shownViewsOf } from '../session/shown_session.ts';
@@ -32,6 +32,10 @@ const waitingForPeople = () => proceededWith({ actors: ['person', 'person', 'age
 
 /** Two agents, who take the deck one card at a time. */
 const finished = () => proceededWith({ actors: ['agent', 'agent'] });
+
+/** Own Number between two people, who guess `guesses` one after the other: it is over after two. */
+const ownNumberWith = (guesses: ReadonlyArray<ReturnType<typeof guess>>) =>
+	proceededWith({ actors: ['person', 'person'], app: ownNumber(), personActions: guesses.map((action, actorIndex) => ({ actorIndex, action })) });
 
 /** A person as actor 0 who takes a card, and an agent as actor 1, which fails once it is active. */
 const failedWithPerson = () => proceededWith({ actors: ['person', 'failing agent'], personActions: [{ actorIndex: 0, action: take(1) }] });
@@ -127,7 +131,13 @@ describe('liveSessionOf', () => {
 		expect(liveOf({ sequencer, actorIndex: 1, record }).views).toHaveLength(0);
 	});
 
-	it.each([5, -2, 0.5])('refuses %d, an index the session does not have, as showing a record does', (actorIndex) => {
+	it('refuses the revealed views while the session goes on, and once it is over too, since the whole record alone gives them', () => {
+		for (const sequencer of [ownNumberWith([]), ownNumberWith([guess(1), guess(1)])]) {
+			expect(Effect.runSync(Effect.flip(liveSessionOf({ sequencer, record: sequencer.recorded, actorIndex: REVEALED })))).toMatchObject({ _tag: 'RecordRefused', reason: 'not_revealed' });
+		}
+	});
+
+	it.each([5, -3, 0.5])('refuses %d, an index the session does not have, as showing a record does', (actorIndex) => {
 		const sequencer = waitingForPerson();
 		const refused = Effect.runSync(Effect.flip(liveSessionOf({ sequencer, record: sequencer.recorded, actorIndex })));
 		expect(refused).toMatchObject({ _tag: 'RecordRefused', reason: 'not_an_actor', message: `there is no actor ${actorIndex} in a session of 2; the audience asks with -1` });
@@ -140,19 +150,19 @@ const wholeRecordOf = (sequencer: ActionSequencer): SessionRecord => [...sequenc
 /** What `actorIndex` is shown of the session `record` holds the whole of. */
 const finishedOf = ({ record, actorIndex }: { readonly record: SessionRecord; readonly actorIndex: number }): LiveSession => Effect.runSync(liveSessionOfFinishedRecord({ record, actorIndex }));
 
-/** `liveSession` without its info, which a session read from its record alone does not have. */
-const withoutInfo = ({ info: _info, ...liveSession }: LiveSession): LiveSession => liveSession;
+/** `liveSession` as a session read from its record alone has it: without its info, and saying that it has no revealed views. */
+const asFinishedWithNothingRevealed = ({ info: _info, ...liveSession }: LiveSession): LiveSession => ({ ...liveSession, hasRevealedViews: false });
 
 describe('liveSessionOfFinishedRecord', () => {
-	it.each([0, 1, AUDIENCE])('gives actor %d of a session over by its result what the sequencer gives them, but their info', (actorIndex) => {
+	it.each([0, 1, AUDIENCE])('gives actor %d of a session over by its result what the sequencer gives them, but their info, and says it has nothing to reveal', (actorIndex) => {
 		const sequencer = finished();
-		expect(finishedOf({ record: wholeRecordOf(sequencer), actorIndex })).toEqual(withoutInfo(liveOf({ sequencer, actorIndex })));
+		expect(finishedOf({ record: wholeRecordOf(sequencer), actorIndex })).toEqual(asFinishedWithNothingRevealed(liveOf({ sequencer, actorIndex })));
 	});
 
 	it('gives a session that failed what the sequencer gives, the scene it stopped in and no result', () => {
 		const sequencer = failedWithPerson();
 		const shown = finishedOf({ record: wholeRecordOf(sequencer), actorIndex: 0 });
-		expect([shown, shown.failed]).toEqual([liveOf({ sequencer, actorIndex: 0 }), { scene: 2 }]);
+		expect([shown, shown.failed]).toEqual([asFinishedWithNothingRevealed(liveOf({ sequencer, actorIndex: 0 })), { scene: 2 }]);
 	});
 
 	it('gives every view of the whole session, nobody active or awaited, no info and no submitted action', () => {
@@ -167,7 +177,28 @@ describe('liveSessionOfFinishedRecord', () => {
 		]);
 	});
 
-	it.each([2, -2, 0.5])('refuses %d, an index the session does not have, by its start line', (actorIndex) => {
+	it('gives the revealed views of a session that has them, every number of every view, and says to any viewer that it has them', () => {
+		const record = wholeRecordOf(ownNumberWith([guess(1), guess(1)]));
+		const numbers = [0, 1].map((actorIndex) => finishedOf({ record, actorIndex }).views[0]?.views[0]).map((view) => (view as { readonly myNumber: number }).myNumber);
+		const shown = finishedOf({ record, actorIndex: REVEALED });
+		expect(shown.views).toEqual([0, 1, 2].map((guessCount) => ({ scene: guessCount, views: [{ guessCount, myNumber: 0, numbers }] })));
+		expect([shown.actorIndex, shown.isActive, shown.awaitedActors, shown.result?.length, 'info' in shown]).toEqual([REVEALED, false, [], 2, false]);
+		expect([0, 1, AUDIENCE, REVEALED].map((actorIndex) => finishedOf({ record, actorIndex }).hasRevealedViews)).toEqual([true, true, true, true]);
+	});
+
+	it('gives the revealed views of the scenes performed of a session that failed', () => {
+		const sequencer = ownNumberWith([guess(1)]);
+		given(sequencer.endSessionInFailure({ type: 'actor', actorIndex: 1, path: 'agent.states.start', message: 'no such key' }));
+		const shown = finishedOf({ record: wholeRecordOf(sequencer), actorIndex: REVEALED });
+		expect([shown.views.map(({ scene }) => scene), shown.failed]).toEqual([[0, 1], { scene: 2 }]);
+	});
+
+	it('refuses the revealed views of a session that has none', () => {
+		const refused = Effect.runSync(Effect.flip(liveSessionOfFinishedRecord({ record: wholeRecordOf(finished()), actorIndex: REVEALED })));
+		expect([refused.reason, refused.message]).toEqual(['not_revealed', 'this session has no revealed views: its app gives none']);
+	});
+
+	it.each([2, -3, 0.5])('refuses %d, an index the session does not have, by its start line', (actorIndex) => {
 		const refused = Effect.runSync(Effect.flip(liveSessionOfFinishedRecord({ record: wholeRecordOf(finished()), actorIndex })));
 		expect([refused._tag, refused.reason]).toEqual(['RecordRefused', 'not_an_actor']);
 	});

@@ -44,7 +44,7 @@ const readFromOf = (file: string): 'sources' | 'build' | 'elsewhere' => {
 const FROM_TOMATON = ['TomatonFailed', 'InvalidTomaton'] as const;
 
 /** The names of `session/` the package exports. */
-const FROM_SESSION = ['independentSeedsOf', 'ActionSequencerRefused', 'ActorFailed', 'RecordRefused', 'Refused', 'rootSeedCountOf', 'Seeds', 'seedsOf', 'SeedsRefused', 'toJsonLines', 'AUDIENCE'];
+const FROM_SESSION = ['independentSeedsOf', 'ActionSequencerRefused', 'ActorFailed', 'RecordRefused', 'Refused', 'rootSeedCountOf', 'Seeds', 'seedsOf', 'SeedsRefused', 'toJsonLines', 'AUDIENCE', 'readHasRevealedViews', 'REVEALED'];
 
 /** Has each agent actor the scene waits for choose its action and performs the scene once it is ready, through what the package exports alone, until the session is over or waits for an actor without an agent. */
 const proceedWithExports = ({ service, agentActorServices }: { readonly service: sessionService.SessionService; readonly agentActorServices: ReadonlyMap<number, sessionService.AgentActorService> }) =>

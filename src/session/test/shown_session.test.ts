@@ -1,17 +1,18 @@
 /** What of a record one actor, or the audience, is shown: their own views, how it ended, and nothing secret. */
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { AUDIENCE } from '../actors.ts';
+import { AUDIENCE, REVEALED } from '../actors.ts';
 import { seedsOf } from '../seeds.ts';
 import { type RecordLine, type SceneLine, type SessionRecord, type SessionViews, secretLineOf, type StartLine } from '../session_record.ts';
-import { checkIsActorOrAudience, RECORD_REFUSALS, requireActorCount, shownEndingOf, shownViewsOf } from '../shown_session.ts';
+import { checkIsActorOrAudience, checkIsShownOnceOver, readHasRevealedViews, RECORD_REFUSALS, requireActorCount, shownEndingOf, shownViewsOf } from '../shown_session.ts';
 
-/** A view of one viewer (an actor, or `AUDIENCE`), which `at` tells apart from every other of theirs. */
+/** A view of one viewer (an actor, `AUDIENCE` or `REVEALED`), which `at` tells apart from every other of theirs. */
 const viewOf = ({ seenBy, at }: { readonly seenBy: number; readonly at: string }) => ({ seenBy, at });
-/** What one action showed: for actor 0, actor 1 and the audience, the moments at which each was shown a view, none for one who was shown nothing. */
+/** What one action showed: for actor 0, actor 1 and the audience, the moments at which each was shown a view, none for one who was shown nothing. The revealed views are of the audience's moments. */
 const shown = ({ actor0, actor1, audience }: { readonly actor0: ReadonlyArray<string>; readonly actor1: ReadonlyArray<string>; readonly audience: ReadonlyArray<string> }): SessionViews => ({
 	views: [actor0.map((at) => viewOf({ seenBy: 0, at })), actor1.map((at) => viewOf({ seenBy: 1, at }))],
 	audienceViews: audience.map((at) => viewOf({ seenBy: AUDIENCE, at })),
+	revealedViews: audience.map((at) => viewOf({ seenBy: REVEALED, at })),
 });
 
 const SECRET = secretLineOf(seedsOf({ seed: 7, actorCount: 2 }));
@@ -52,7 +53,7 @@ describe('shownViewsOf', () => {
 		expect(momentsOf(0)).toEqual([['deal', 'start'], ['first card', 'second card'], ['last take']]);
 	});
 
-	it.each([0, 1, AUDIENCE])('gives %i their own views only, and no action and no seed', (actorIndex) => {
+	it.each([0, 1, AUDIENCE, REVEALED])('gives %i their own views only, and no action and no seed', (actorIndex) => {
 		const views = shownViewsOf({ record: RECORD, actorIndex });
 		expect(new Set(views.flatMap((entry) => entry.views.map((view) => (view as { seenBy: number }).seenBy)))).toEqual(new Set([actorIndex]));
 		expect(views.map((entry) => Object.keys(entry))).toEqual(views.map(() => ['scene', 'views']));
@@ -104,12 +105,36 @@ describe('checkIsActorOrAudience', () => {
 		expect([0, 1, AUDIENCE].map((actorIndex) => Effect.runSync(checkIsActorOrAudience({ actorCount: 2, actorIndex })))).toEqual([undefined, undefined, undefined]);
 	});
 
-	it.each([2, -2, 0.5])('refuses %d, which is neither', (actorIndex) => {
+	it.each([2, -3, 0.5])('refuses %d, which is neither', (actorIndex) => {
 		const { reason, message } = Effect.runSync(Effect.flip(checkIsActorOrAudience({ actorCount: 2, actorIndex })));
 		expect({ reason, message }).toEqual({ reason: 'not_an_actor', message: `there is no actor ${actorIndex} in a session of 2; the audience asks with -1` });
 	});
 
-	it('is refused for one of two reasons', () => {
-		expect([...RECORD_REFUSALS]).toEqual(['no_start', 'not_an_actor']);
+	it('refuses the revealed views, since the session goes on', () => {
+		expect(Effect.runSync(Effect.flip(checkIsActorOrAudience({ actorCount: 2, actorIndex: REVEALED })))).toMatchObject({ reason: 'not_revealed', message: 'the revealed views are shown only once the session is over' });
+	});
+
+	it('is refused for one of three reasons', () => {
+		expect([...RECORD_REFUSALS]).toEqual(['no_start', 'not_an_actor', 'not_revealed']);
+	});
+});
+
+/** The record of a session whose start has no revealed view, though an action has. */
+const RECORD_WITHOUT_REVEALED: SessionRecord = [{ ...START, revealedViews: [] }, FIRST_SCENE, END, SECRET];
+
+describe('readHasRevealedViews', () => {
+	it('is said by the start line, whatever the actions have', () => {
+		expect([RECORD, RECORD_WITHOUT_REVEALED].map((record) => Effect.runSync(readHasRevealedViews(record)))).toEqual([true, false]);
+	});
+});
+
+describe('checkIsShownOnceOver', () => {
+	it('takes each actor, the audience, and the revealed views of a session that has them', () => {
+		expect([0, 1, AUDIENCE, REVEALED].map((actorIndex) => Effect.runSync(checkIsShownOnceOver({ record: RECORD, actorIndex })))).toEqual([undefined, undefined, undefined, undefined]);
+	});
+
+	it('refuses the revealed views of a session that has none, and an index that is neither', () => {
+		const reasonOf = (actorIndex: number) => Effect.runSync(Effect.flip(checkIsShownOnceOver({ record: RECORD_WITHOUT_REVEALED, actorIndex }))).reason;
+		expect([REVEALED, 2, -3].map(reasonOf)).toEqual(['not_revealed', 'not_an_actor', 'not_an_actor']);
 	});
 });

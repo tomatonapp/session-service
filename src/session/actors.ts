@@ -3,6 +3,9 @@
 /** Who asks for the views of someone who is not taking part. Never the index of an actor. */
 export const AUDIENCE = -1;
 
+/** Who asks for the revealed views, the session with everything in it, which are given to nobody until it is over. Never the index of an actor. */
+export const REVEALED = -2;
+
 /** An action as it is sent: a JSON object, which may be anything until it is checked against the type `Action` of the tomaton. It does not say who sends it: with the actor it is an `ActorAction`. */
 export type TomatonAction = { readonly [field: string]: unknown };
 

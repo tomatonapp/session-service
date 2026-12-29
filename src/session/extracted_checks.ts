@@ -11,27 +11,31 @@ import type { SessionViews } from './session_record.ts';
 
 const VIEWS = 'main.extractors.views';
 const AUDIENCE_VIEWS = 'main.extractors.audienceViews';
+const REVEALED_VIEWS = 'main.extractors.revealedViews';
 
 /** Refuses `list`, given at `path`, unless it has one item for each actor. */
 const checkOneForEachActor = ({ list, actorCount, path }: { readonly list: ReadonlyArray<unknown>; readonly actorCount: number; readonly path: string }): Effect.Effect<void, TomatonFailed> =>
 	list.length === actorCount ? Effect.void : failTomaton({ path, message: `gives ${list.length} items, and must give one for each of the ${actorCount} actors` });
 
-/** The views of each viewer, with whose they are in words and the extractor that gave them. */
-const viewsByViewer = ({ views, audienceViews }: SessionViews) => [
+/** The views of each viewer while the session goes on, with whose they are in words and the extractor that gave them. */
+const viewsByViewer = ({ views, audienceViews }: Pick<SessionViews, 'views' | 'audienceViews'>) => [
 	...views.map((shown, actorIndex) => ({ viewer: `actor ${actorIndex}`, shown, path: VIEWS })),
 	{ viewer: 'the audience', shown: audienceViews, path: AUDIENCE_VIEWS },
 ];
 
-/** Refuses views without a list for each actor, or with more for one viewer than people are to sit through. */
+/** The revealed views, as `viewsByViewer` gives those of a viewer. */
+const revealedToAnyone = ({ revealedViews }: SessionViews) => ({ viewer: 'whoever is shown everything', shown: revealedViews, path: REVEALED_VIEWS });
+
+/** Refuses views without a list for each actor, or with more for one viewer, or revealed, than people are to sit through. */
 export const checkSessionViews = Effect.fnUntraced(function* ({ sessionViews, actorCount }: { readonly sessionViews: SessionViews; readonly actorCount: number }) {
 	yield* checkOneForEachActor({ list: sessionViews.views, actorCount, path: VIEWS });
-	const tooMany = viewsByViewer(sessionViews).find(({ shown }) => shown.length > MAX_VIEWS);
+	const tooMany = [...viewsByViewer(sessionViews), revealedToAnyone(sessionViews)].find(({ shown }) => shown.length > MAX_VIEWS);
 	if (tooMany !== undefined) {
 		yield* failTomaton({ path: tooMany.path, message: `gives ${tooMany.viewer} ${tooMany.shown.length} views, and one call shows each viewer at most ${MAX_VIEWS}` });
 	}
 });
 
-/** Refuses a start that shows a viewer nothing: a page would have nothing to draw. */
+/** Refuses a start that shows a viewer nothing: a page would have nothing to draw. One with no revealed view is taken: the session has none. */
 export const checkEveryoneIsShown = (sessionViews: SessionViews): Effect.Effect<void, TomatonFailed> => {
 	const unshown = viewsByViewer(sessionViews).find(({ shown }) => shown.length === 0);
 	return unshown === undefined ? Effect.void : failTomaton({ path: unshown.path, message: `gives ${unshown.viewer} no view at the start, and init.json must push a first one` });

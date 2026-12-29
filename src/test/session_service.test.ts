@@ -3,8 +3,9 @@ import { type Draft, guess, ownNumber, PASS, pickUp, take, type TestApp } from '
 import { asc } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
+import { liveSessionOfFinishedRecord } from '../live_session.ts';
 import { agentActor, recordLine, sessionStanding, sessionStart, submittedAction } from '../schema.ts';
-import { AUDIENCE } from '../session/actors.ts';
+import { AUDIENCE, REVEALED } from '../session/actors.ts';
 import { MAX_ACTION_BYTES } from '../session/limits.ts';
 import { seedsOf } from '../session/seeds.ts';
 import { secretLineOf } from '../session/session_record.ts';
@@ -363,6 +364,27 @@ describe('what each viewer is given', () => {
 			checkEveryCall();
 		}
 		expect(sceneReports.at(-1)?.isOver).toBe(true);
+	});
+
+	it('refuses the revealed views to a listener and to whoever reads the session, in every call from the start to the end, though the record has them', async () => {
+		const { database, service } = await startedSession({ agentNumbers: [undefined, undefined], app: SECRETS });
+		const checkEveryCall = () => {
+			expect([
+				reasonOf(service.readLiveSession(REVEALED)),
+				reasonOf(service.readLiveSessionsWithoutViews([REVEALED])),
+				reasonOf(service.endSessionInFailure({ failure: { type: 'scene_limit', sceneLimit: 1 }, listeners: [REVEALED] })),
+			]).toEqual(['not_revealed', 'not_revealed', 'not_revealed']);
+		};
+		checkEveryCall();
+		for (const actorIndex of [0, 1]) {
+			given(service.submit({ actorIndex, scene: actorIndex + 1, action: guess(7) }));
+			expect(reasonOf(service.performScene({ listeners: [REVEALED] }))).toBe('not_revealed');
+			given(service.performScene({ listeners: [] }));
+			checkEveryCall();
+		}
+		const { numbers } = database.select().from(sessionStanding).get()?.context as { readonly numbers: ReadonlyArray<number> };
+		const revealed = given(liveSessionOfFinishedRecord({ record: given(service.readRecord()), actorIndex: REVEALED }));
+		expect([given(service.isOver()), revealed.views.map(numbersIn)]).toEqual([true, [0, 1, 2].map(() => [...numbers].sort())]);
 	});
 
 	it("does not hold another actor's submitted action", async () => {

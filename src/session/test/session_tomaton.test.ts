@@ -56,7 +56,14 @@ describe('prepareState', () => {
 describe('readStartViews', () => {
 	it('gives everyone the views init pushed', () => {
 		const view = { currentActorIndex: 0, deckSize: 6, hands: [[], [], []] };
-		expect(given(readStartViews(startedOf()))).toEqual({ views: [[view], [view], [view]], audienceViews: [view] });
+		expect(given(readStartViews(startedOf()))).toEqual({ views: [[view], [view], [view]], audienceViews: [view], revealedViews: [] });
+	});
+
+	it('gives the revealed views of an app that has some, with everything in them', () => {
+		const { views, audienceViews, revealedViews } = given(readStartViews(startedOf({ app: ownNumber() })));
+		const dealt = views.map(([view]) => (view as { readonly myNumber: number }).myNumber);
+		expect([...dealt].sort()).toEqual([1, 2, 3]);
+		expect([audienceViews, revealedViews]).toEqual([[{ guessCount: 0, myNumber: 0, numbers: [] }], [{ guessCount: 0, myNumber: 0, numbers: dealt }]]);
 	});
 
 	it('is given an input about nobody, and an empty action within its limits', () => {

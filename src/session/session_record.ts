@@ -17,6 +17,8 @@ export interface SessionViews {
 	readonly views: ReadonlyArray<ReadonlyArray<unknown>>;
 	/** The views the audience was shown. Anyone may be shown them. */
 	readonly audienceViews: ReadonlyArray<unknown>;
+	/** The views with everything in them, whatever is hidden from whom. Nobody may be shown them until the session is over. */
+	readonly revealedViews: ReadonlyArray<unknown>;
 }
 
 /** The `start` line: the session has started, with what everyone is shown before the first scene, one view each or several. */

@@ -25,7 +25,7 @@ Not the session service's:
 | `src/session_tables.ts` | making the tables, and `inTransaction` |
 | `src/session_service.ts` | `SessionService`: one session in one database |
 | `src/agent_actor_service.ts` | `AgentActorService`: one agent actor in one database |
-| `src/live_session.ts` | `LiveSession`: what one actor, or the audience, is shown and may do now |
+| `src/live_session.ts` | `LiveSession`: what one actor, or the audience, is shown and may do now, and a session that is over revealed |
 | `src/service_failures.ts` | `ServiceRefused`, a call refused before anything is applied |
 | `src/session/action_sequencer.ts` | `ActionSequencer`: the actions submitted, a scene performed, and what it recorded |
 | `src/session/session_tomaton.ts` | what is asked of `main.json` and `init.json`, and with which input |
@@ -54,7 +54,7 @@ Not the session service's:
 ## How a session proceeds
 
 - **The start**: `init` proceeds the initial context, and the first views are extracted. A failure in it is a failure of `open`, which writes nothing, since there is no session yet to end in it.
-- **A scene**: the actions are put in actor order and shuffled from the session's `orderSeed`, so who submitted first does not matter. For each, `main` proceeds, and `views` and `audienceViews` are extracted with the very input it was proceeded with. They are recorded as the app pushed them, one equal to the one before it too, since the app says what is a step.
+- **A scene**: the actions are put in actor order and shuffled from the session's `orderSeed`, so who submitted first does not matter. For each, `main` proceeds, and `views`, `audienceViews` and `revealedViews` are extracted with the very input it was proceeded with. They are recorded as the app pushed them, one equal to the one before it too, since the app says what is a step.
 - **After the scene**, and only then: who is active, whether the session is over, and its result. So nobody is shown the session in the middle of a scene.
 - **Scenes are counted from 1.** Scene 0 is the start. Once the session is over, `scene` is one more than the scenes performed.
 - **`info` is extracted only for whoever is given it**: each active actor, and each listener who is an actor.
@@ -83,7 +83,7 @@ Its `path` begins with `main.` or `init.`, the file it is in. A message is recor
 | a session's context | 1,000,000 bytes | it is kept in one row, of which a Durable Object's database takes 8 MB, and it is read and written at each scene |
 | an agent's context | 500,000 bytes | its row holds the agent's JSON too, of up to 1 MB |
 | a scene's line of the record | 1,900,000 bytes | it is one row too, with the views of every viewer for every action |
-| views of one action, or of the start, for one viewer | 20 | people sit through each of them |
+| views of one action, or of the start, for one viewer, or revealed | 20 | people sit through each of them |
 | scenes of a session | 10,000 | actors may send to one another without end |
 
 ## What holds here
@@ -92,6 +92,7 @@ Its `path` begins with `main.` or `init.`, the file it is in. A message is recor
 - **A call done twice changes nothing.** `chooseAction` for a scene it already chose an action for gives that action again.
 - **A failure of the tomaton's rules while a scene is performed is not a failure of the call**: the session ends in it, is written, and the scene report says so in `failure`. A call refused before anything is applied is `ServiceRefused` and gives no scene report; a table holding what does not fit is `UnfitStoredSession`, and a `main.json` or an `agent.json` kept that no tomaton can be made of is `InvalidTomaton`.
 - **Nobody is handed the record whole**: it holds every actor's views, and an action can say what the views hide. A viewer is given a live session, which holds their own views alone, their own info and their own submitted action, and the audience's holds the audience's views. Why a session failed is for the keeper, since it names places in the app's JSON.
+- **The revealed views are given only once the session is over**: they hold everything that is hidden. They are asked for as `REVEALED` (-2), which `liveSessionOf` always refuses, whatever its caller checked, and `liveSessionOfFinishedRecord` alone gives. Whether the session is over is what the caller of that function knows. A session whose start gave none has none: it refuses then too, as `not_revealed`, and `hasRevealedViews` of a finished live session says which it is, for a page that offers them.
 - **The `secret` line of a record is the service's**: the call that ends the session adds it, with every seed, right after the `end` or `failed`. The seeds stay on the server, since one that leaks gives away every draw still to come.
 - **A record's order is part of its format**: `start`, a `scene` for each scene performed, `end` or `failed`, and last `secret`. A reader goes from the top, can stop anywhere, and finds a line by its `type`.
 - **One list of migrations for each database, never two on one.** Drizzle's migrator keeps one table and runs only what is newer than the last it holds. So on the site each class of Durable Object has a list of its own, and `migrateSessionTables` is for a keeper whose one database holds everything (the devkit, the tests).

@@ -60,7 +60,7 @@ describe('ActionSequencer.open', () => {
 		const sequencer = opened();
 		const view = { currentActorIndex: 0, deckSize: 6, hands: [[], [], []] };
 		expect([sequencer.scene, sequencer.actorCount, sequencer.submittedActions.size, sequencer.activeActors, sequencer.actorsYetToSubmit, sequencer.isSceneReady, sequencer.isOver, sequencer.hasFailed]).toEqual([1, 3, 0, [0], [0], false, false, false]);
-		expect(sequencer.recorded).toEqual([{ type: 'start', views: [[view], [view], [view]], audienceViews: [view] }]);
+		expect(sequencer.recorded).toEqual([{ type: 'start', views: [[view], [view], [view]], audienceViews: [view], revealedViews: [] }]);
 	});
 
 	it('records the end too for a session that is over at its start', () => {
@@ -83,6 +83,14 @@ describe('ActionSequencer.open', () => {
 			Object.assign(main.extractors.views, as('actors.map(a, [View(0, 0, [ctx.deck])])', 'actors', 'View', 'ctx'));
 		});
 		expect(failureOf(opening({ app }))).toMatchObject({ path: 'main.extractors.views', message: expect.stringContaining(`${MAX_RECORD_LINE_BYTES} bytes`) });
+	});
+
+	it('fails when the revealed views alone make them too large', () => {
+		const app = changedPickUp(({ main, initialContext }) => {
+			initialContext.deck = [{ rank: 1, suit: 'x'.repeat(700_000) }];
+			Object.assign(main.extractors.revealedViews, as('[View(0, 0, [ctx.deck, ctx.deck, ctx.deck])]', 'View', 'ctx'));
+		});
+		expect(failureOf(opening({ app }))).toMatchObject({ message: expect.stringContaining(`${MAX_RECORD_LINE_BYTES} bytes`) });
 	});
 });
 
