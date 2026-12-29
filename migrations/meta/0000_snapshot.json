@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "98bf110f-c680-4245-8d6d-64ed9c63f2ea",
+  "id": "2bb02088-0f08-41ed-803c-bb287c3d98af",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "agent_actor": {
@@ -125,8 +125,15 @@
           "notNull": true,
           "autoincrement": false
         },
-        "runner_state": {
-          "name": "runner_state",
+        "context": {
+          "name": "context",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "random": {
+          "name": "random",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -134,13 +141,6 @@
         },
         "order_random": {
           "name": "order_random",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "recorder": {
-          "name": "recorder",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -163,8 +163,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "tomaton": {
-          "name": "tomaton",
+        "main": {
+          "name": "main",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

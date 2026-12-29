@@ -2,8 +2,8 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as tomaton from '@tomatonapp/tomaton-v1';
-import { pickUp, take, taker } from '@tomatonapp/tomaton-v1/test';
+import * as tomaton from '@tomatonapp/tomaton';
+import { pickUp, take } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import packageJson from '../../package.json' with { type: 'json' };
@@ -40,26 +40,11 @@ const readFromOf = (file: string): 'sources' | 'build' | 'elsewhere' => {
 	return 'elsewhere';
 };
 
-/** The names the package exports again from `@tomatonapp/tomaton-v1`, as they are. */
-const FROM_TOMATON = [
-	'TomatonFailed',
-	'independentSeedsOf',
-	'InvalidTomaton',
-	'InvalidAgent',
-	'InvalidReason',
-	'ActionSequencerRefused',
-	'ActorFailed',
-	'readTomaton',
-	'readAgent',
-	'RecordRefused',
-	'Refused',
-	'rootSeedCountOf',
-	'Seeds',
-	'seedsOf',
-	'SeedsRefused',
-	'toJsonLines',
-	'AUDIENCE',
-] as const;
+/** The names the package exports again from `@tomatonapp/tomaton`, as they are. */
+const FROM_TOMATON = ['TomatonFailed', 'InvalidTomaton'] as const;
+
+/** The names of `session/` the package exports. */
+const FROM_SESSION = ['independentSeedsOf', 'ActionSequencerRefused', 'ActorFailed', 'RecordRefused', 'Refused', 'rootSeedCountOf', 'Seeds', 'seedsOf', 'SeedsRefused', 'toJsonLines', 'AUDIENCE'];
 
 /** Has each agent actor the scene waits for choose its action and performs the scene once it is ready, through what the package exports alone, until the session is over or waits for an actor without an agent. */
 const proceedWithExports = ({ service, agentActorServices }: { readonly service: sessionService.SessionService; readonly agentActorServices: ReadonlyMap<number, sessionService.AgentActorService> }) =>
@@ -77,14 +62,14 @@ const proceedWithExports = ({ service, agentActorServices }: { readonly service:
 				const agentActorService = agentActorServices.get(state.actorIndex);
 				if (agentActorService !== undefined) {
 					const actorAction: sessionService.ActorAction = yield* agentActorService.chooseAction({ scene: standing.scene, state });
-					yield* service.submit({ ...actorAction, scene: standing.scene });
+					yield* service.submitAgentAction({ ...actorAction, scene: standing.scene });
 				}
 			}
 		}
 	});
 
 describe('@tomatonapp/session-service', () => {
-	it('exports the tables, their making, what a call is refused for, the live session, the two services and what they refuse, and the names of @tomatonapp/tomaton-v1 their interface mentions', () => {
+	it('exports the tables, their making, what a call is refused for, the live session, the two services and what they refuse, and the names their interface mentions', () => {
 		expect(Object.keys(sessionService).sort()).toEqual(
 			[
 				'sessionStanding',
@@ -106,12 +91,13 @@ describe('@tomatonapp/session-service', () => {
 				'ACTION_REFUSALS',
 				'ActionRefused',
 				'SessionService',
+				...FROM_SESSION,
 				...FROM_TOMATON,
 			].sort(),
 		);
 	});
 
-	it('exports again the names of @tomatonapp/tomaton-v1 as they are, so that a failure is told apart the same way whichever package it is imported from', () => {
+	it('exports again the names of @tomatonapp/tomaton as they are, so that a failure is told apart the same way whichever package it is imported from', () => {
 		expect(FROM_TOMATON.filter((name) => sessionService[name] !== tomaton[name])).toEqual([]);
 	});
 
@@ -122,12 +108,20 @@ describe('@tomatonapp/session-service', () => {
 		});
 	});
 
-	it('reads @tomatonapp/tomaton-v1 from its sources where it is linked, not from what its build wrote, and from its build where it is installed', () => {
-		const expected = isLinkedPackage('@tomatonapp/tomaton-v1') ? 'sources' : 'build';
-		for (const entry of ['@tomatonapp/tomaton-v1', '@tomatonapp/tomaton-v1/test']) {
+	it.each([
+		{ name: '@tomatonapp/tomaton', entries: ['@tomatonapp/tomaton'] },
+		{ name: '@tomatonapp/tomaton-app', entries: ['@tomatonapp/tomaton-app', '@tomatonapp/tomaton-app/test'] },
+	])('reads $name from its sources where it is linked, not from what its build wrote, and from its build where it is installed', ({ name, entries }) => {
+		const expected = isLinkedPackage(name) ? 'sources' : 'build';
+		for (const entry of entries) {
 			const file = fileURLToPath(import.meta.resolve(entry));
 			expect({ readFrom: readFromOf(file), isThere: existsSync(file) }, entry).toEqual({ readFrom: expected, isThere: true });
 		}
+	});
+
+	it('imports nothing of version 1', () => {
+		const sourceFolder = fileURLToPath(new URL('..', import.meta.url));
+		expect(sourceFilesIn(sourceFolder).filter((file) => readFileSync(join(sourceFolder, file), 'utf8').includes('-v1'))).toEqual([]);
 	});
 
 	it("has no file outside its entry for Node that imports from Node's own modules, so a Worker may import it", () => {
@@ -140,29 +134,33 @@ describe('@tomatonapp/session-service', () => {
 
 	it('proceeds a session with a person in a database through what it exports alone, so that whoever keeps one, a room on a server included, does it the same way', async () => {
 		const database = await Effect.runPromise(openSessionDatabase(IN_MEMORY));
-		const agentInputs = [undefined, taker(), taker()];
+		const app = pickUp();
+		const [agent] = app.agents;
+		const agents = [undefined, agent, agent];
 		const proceeded = Effect.gen(function* () {
-			const rootSeeds = Array.from({ length: sessionService.rootSeedCountOf(agentInputs.length) }, (_, place) => place * 104729);
-			const seeds: sessionService.Seeds = yield* sessionService.independentSeedsOf({ actorCount: agentInputs.length, rootSeeds });
-			const opened = yield* sessionService.SessionService.open({ database, tomatonInput: pickUp(), actorCount: agentInputs.length, seeds, listeners: [] });
+			const rootSeeds = Array.from({ length: sessionService.rootSeedCountOf(agents.length) }, (_, place) => place * 104729);
+			const seeds: sessionService.Seeds = yield* sessionService.independentSeedsOf({ actorCount: agents.length, rootSeeds });
+			const opened = yield* sessionService.SessionService.open({ database, app, actorCount: agents.length, seeds, listeners: [] });
 			const started: sessionService.SceneReport = opened.sceneReport;
 			const agentActorServices = new Map<number, sessionService.AgentActorService>();
-			for (const [actorIndex, agentInput] of agentInputs.entries()) {
-				if (agentInput !== undefined) {
+			for (const [actorIndex, one] of agents.entries()) {
+				if (one !== undefined) {
 					const seed = seeds.actorSeeds[actorIndex] ?? [];
-					agentActorServices.set(actorIndex, yield* sessionService.AgentActorService.open({ database, tomaton: opened.service.tomaton, actorIndex, agentInput: structuredClone(agentInput), seed }));
+					agentActorServices.set(actorIndex, yield* sessionService.AgentActorService.open({ database, actorIndex, agent: one.agent, initialContext: one.initialContext, seed }));
 				}
 			}
 			const services = { service: opened.service, agentActorServices };
 			const before = yield* proceedWithExports(services);
-			yield* opened.service.submit({ actorIndex: 0, scene: before.scene, action: take(1) });
+			yield* opened.service.submit({ actorIndex: 0, scene: before.scene, action: take(3) });
+			const between = yield* proceedWithExports(services);
+			yield* opened.service.submit({ actorIndex: 0, scene: between.scene, action: take(1) });
 			const after = yield* proceedWithExports(services);
 			const live: sessionService.LiveSession = yield* opened.service.readLiveSession(sessionService.AUDIENCE);
 			return { started, before, after, live };
 		});
 		const { started, before, after, live } = Effect.runSync(proceeded);
 		expect([started.actorStatesYetToSubmit.map(({ actorIndex }) => actorIndex), before.actorsYetToSubmit]).toEqual([[0], [0]]);
-		expect([after.scene, after.isOver, live.views.length > 1]).toEqual([4, true, true]);
+		expect([after.scene, after.isOver, live.views.length > 1]).toEqual([5, true, true]);
 		expect(database.select({ actorIndex: sessionService.agentActor.actorIndex }).from(sessionService.agentActor).all()).toEqual([{ actorIndex: 1 }, { actorIndex: 2 }]);
 	});
 });

@@ -2,11 +2,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PASS, take } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionService } from '../../session_service.ts';
 import { submittedAction } from '../../schema.ts';
-import { openIn, PASS, TAKER, take } from '../../test/services.ts';
+import { openIn, TAKES_ONE } from '../../test/services.ts';
 import { IN_MEMORY, sessionDatabaseAt, openSessionDatabase, openSqliteStorage } from '../sqlite_storage.ts';
 
 let folders: Array<string> = [];
@@ -91,7 +92,7 @@ describe('openSessionDatabase', () => {
 		const folder = mkdtempSync(join(tmpdir(), 'session-service-file-'));
 		folders.push(folder);
 		const path = join(folder, 'room.sqlite');
-		const { service } = Effect.runSync(openIn({ database: await Effect.runPromise(openSessionDatabase(path)), agentKeys: [undefined, TAKER] }));
+		const { service } = Effect.runSync(openIn({ database: await Effect.runPromise(openSessionDatabase(path)), agentNumbers: [undefined, TAKES_ONE] }));
 		Effect.runSync(service.submit({ actorIndex: 0, scene: 1, action: take(1) }));
 		const reopened = Effect.runSync(SessionService.resume(await Effect.runPromise(openSessionDatabase(path))));
 		expect(Effect.runSync(reopened.readSceneStanding())).toEqual({ scene: 1, isOver: false, activeActors: [0], isSceneReady: true, actorsYetToSubmit: [] });
@@ -103,7 +104,7 @@ describe('sessionDatabaseAt', () => {
 		const folder = mkdtempSync(join(tmpdir(), 'session-service-file-'));
 		folders.push(folder);
 		const path = join(folder, 'room.sqlite');
-		Effect.runSync(openIn({ database: await Effect.runPromise(openSessionDatabase(path)), agentKeys: [undefined, TAKER] }));
+		Effect.runSync(openIn({ database: await Effect.runPromise(openSessionDatabase(path)), agentNumbers: [undefined, TAKES_ONE] }));
 		expect(Effect.runSync(SessionService.canResume(sessionDatabaseAt(path)))).toBe(true);
 	});
 
@@ -114,7 +115,7 @@ describe('sessionDatabaseAt', () => {
 
 	it('runs calls in a transaction, as a keeper does, and keeps nothing of them when one throws after they wrote', async () => {
 		const database = await Effect.runPromise(openSessionDatabase(IN_MEMORY));
-		const { service } = Effect.runSync(openIn({ database, agentKeys: [undefined, TAKER] }));
+		const { service } = Effect.runSync(openIn({ database, agentNumbers: [undefined, TAKES_ONE] }));
 		const failing = () =>
 			database.transaction(() => {
 				Effect.runSync(service.submit({ actorIndex: 0, scene: 1, action: PASS }));

@@ -1,16 +1,17 @@
 /** One agent actor kept in a database: opening it, resuming it, the action it chooses and what it keeps, and how its failure ends a session. */
-import { TomatonFailed, AgentActor, ActorFailed, type ActorState } from '@tomatonapp/tomaton-v1';
+import { TomatonFailed } from '@tomatonapp/tomaton';
+import { seedRandom } from '@tomatonapp/tomaton-app';
+import { allAtOnce, pickUp, take } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { inTransaction } from '../session_tables.ts';
-import { sessionFailureOfAgent, AgentActorService } from '../agent_actor_service.ts';
+import { AgentActorService, sessionFailureOfAgent } from '../agent_actor_service.ts';
 import { agentActor } from '../schema.ts';
-import { changedTaker, type Draft, emptyDatabase, failureOf, given, runnable, startedSession, TAKER, take, validTaker } from './services.ts';
-
-/** The small agent whose rules fail whenever it takes cards. */
-const failsToTake = (agent: Draft) => {
-	agent.mainFunction.states.take.assigns[0].value = 'context.counts[9]';
-};
+import type { ActorState } from '../session/actors.ts';
+import { ActorFailed, AgentActor } from '../session/agent_actor.ts';
+import { makeSeededTomaton } from '../session/seeded_tomaton.ts';
+import type { SessionDatabase } from '../session_tables.ts';
+import { inTransaction } from '../session_tables.ts';
+import { agentOfApp, emptyDatabase, FAILS, failureOf, given, TAKES_ONE } from './services.ts';
 
 /** The reason a call was refused for, or the tag of what it failed with. */
 const reasonOf = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>): string => {
@@ -18,94 +19,94 @@ const reasonOf = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<
 	return 'reason' in failure && typeof failure.reason === 'string' ? failure.reason : failure._tag;
 };
 
-/** A session of the small tomaton with the small agent as actor 0 and a person as actor 1: the database, the agent actor's service, and its state in the first scene. */
-const agentFirst = async () => {
-	const { database, agentActorServices, sceneReport } = await startedSession({ agentKeys: [TAKER, undefined] });
-	const service = agentActorServices.get(0);
-	const [state] = sceneReport.actorStatesYetToSubmit;
-	if (service === undefined || state === undefined) {
-		throw new Error('the session waits for no agent');
-	}
-	return { database, service, state: state satisfies ActorState };
+const STATE: ActorState = { actorIndex: 0, actorCount: 2, info: { isCurrentActor: true, deckSize: 6, myScore: 0 }, isActive: true };
+const ALL_AT_ONCE_STATE: ActorState = { actorIndex: 0, actorCount: 2, info: { scenesPerformed: 0, myScore: 0 }, isActive: true };
+
+/** An agent of Pick Up opened as actor 0 in a database of its own, as each is on the site. */
+const openedAgent = async (agentNumber: number = TAKES_ONE) => {
+	const database = await emptyDatabase();
+	return { database, service: given(AgentActorService.open({ database, actorIndex: 0, ...agentOfApp({ app: pickUp(), agentNumber }), seed: [3, 0, 0, 0] })) };
 };
 
-/** The row of actor 0's agent actor. */
-const rowOf = (database: Awaited<ReturnType<typeof agentFirst>>['database']) => database.select().from(agentActor).all();
+const rowsOf = (database: SessionDatabase) => database.select().from(agentActor).all();
 
 describe('AgentActorService.open', () => {
-	it('keeps the agent with what an agent actor of its seed starts from, and no action chosen', async () => {
-		const database = await emptyDatabase();
-		given(AgentActorService.open({ database, tomaton: runnable(), actorIndex: 1, agentInput: changedTaker(), seed: [3, 0, 0, 0] }));
-		expect(rowOf(database)).toEqual([{ actorIndex: 1, agent: changedTaker(), ...new AgentActor({ agent: validTaker(), seed: [3, 0, 0, 0] }).stored, scene: null, action: null }]);
+	it("keeps the agent's JSON with what an agent actor of its seed starts from, and no action chosen", async () => {
+		const { database } = await openedAgent();
+		const { agent, initialContext } = agentOfApp({ app: pickUp(), agentNumber: TAKES_ONE });
+		expect(rowsOf(database)).toEqual([{ actorIndex: 0, agent, context: initialContext, random: seedRandom([3, 0, 0, 0]), scene: null, action: null }]);
 	});
 
-	it('is refused for an actor that has one, and fails for an agent that is not one of the tomaton, writing nothing', async () => {
-		const database = await emptyDatabase();
-		given(AgentActorService.open({ database, tomaton: runnable(), actorIndex: 0, agentInput: changedTaker(), seed: [] }));
+	it('is refused for an actor that has one, and fails for an agent no tomaton can be made of, writing nothing', async () => {
+		const { database } = await openedAgent();
+		const agentOf = (agent: unknown) => ({ database, agent, initialContext: {}, seed: [] });
 		expect([
-			reasonOf(AgentActorService.open({ database, tomaton: runnable(), actorIndex: 0, agentInput: changedTaker(), seed: [] })),
-			reasonOf(AgentActorService.open({ database, tomaton: runnable(), actorIndex: 1, agentInput: changedTaker((agent) => (agent.mainFunction.initialContext = 'oops')), seed: [] })),
-		]).toEqual(['has_agent_actor', 'InvalidAgent']);
-		expect(rowOf(database).map(({ actorIndex }) => actorIndex)).toEqual([0]);
+			reasonOf(AgentActorService.open({ ...agentOf(pickUp().agents[0]?.agent), actorIndex: 0 })),
+			reasonOf(AgentActorService.open({ ...agentOf({ schemaVersion: 1 }), actorIndex: 1 })),
+		]).toEqual(['has_agent_actor', 'InvalidTomaton']);
+		expect(rowsOf(database).map(({ actorIndex }) => actorIndex)).toEqual([0]);
 	});
 });
 
 describe('AgentActorService.resume and canResume', () => {
-	it('resume gives the service of the agent actor kept, with its agent read again, and is refused where none was opened', async () => {
-		const { database, service } = await agentFirst();
-		const resumed = given(AgentActorService.resume({ database, tomaton: runnable(), actorIndex: 0 }));
-		expect([resumed.agent.definition, reasonOf(AgentActorService.resume({ database, tomaton: runnable(), actorIndex: 1 }))]).toEqual([service.agent.definition, 'no_agent_actor']);
+	it('resume gives the service of the agent actor kept, and is refused where none was opened', async () => {
+		const { database } = await openedAgent();
+		expect(given(given(AgentActorService.resume({ database, actorIndex: 0 })).chooseAction({ scene: 1, state: STATE }))).toEqual({ actorIndex: 0, action: take(1) });
+		expect(reasonOf(AgentActorService.resume({ database, actorIndex: 1 }))).toBe('no_agent_actor');
+	});
+
+	it('resume fails where the agent kept is not one', async () => {
+		const { database } = await openedAgent();
+		database.update(agentActor).set({ agent: { schemaVersion: 1 } }).run();
+		expect(reasonOf(AgentActorService.resume({ database, actorIndex: 0 }))).toBe('InvalidTomaton');
 	});
 
 	it('canResume says whether an agent actor of an actor was opened', async () => {
-		const { database } = await agentFirst();
+		const { database } = await openedAgent();
 		expect([given(AgentActorService.canResume({ database, actorIndex: 0 })), given(AgentActorService.canResume({ database, actorIndex: 1 }))]).toEqual([true, false]);
 	});
 });
 
 describe('chooseAction', () => {
-	it('gives the action the agent chooses with its actor, and keeps the context and the random state it left with the scene and the action, as an agent actor asked straight does', async () => {
-		const { database, service, state } = await agentFirst();
-		const [before] = rowOf(database);
-		const actor = AgentActor.resume({ agent: validTaker(), stored: { context: before?.context as AgentActor['context'], random: before?.random as AgentActor['random'] } });
-		const action = given(actor.chooseAction(state));
-		expect(given(service.chooseAction({ scene: 1, state }))).toEqual({ actorIndex: 0, action });
-		expect(rowOf(database)).toEqual([{ ...before, ...actor.stored, scene: 1, action }]);
-		expect(action).toEqual(take(3));
+	it('gives the action the agent chooses with its actor, and keeps what it left with the scene and the action, as an agent actor asked straight does', async () => {
+		const database = await emptyDatabase();
+		const { agent, initialContext } = agentOfApp({ app: allAtOnce(), agentNumber: 0 });
+		const seed = [3, 0, 0, 0];
+		const service = given(AgentActorService.open({ database, actorIndex: 0, agent, initialContext, seed }));
+		const actor = AgentActor.open({ agent: given(makeSeededTomaton(agent)), initialContext, seed });
+		for (const scene of [1, 2, 3]) {
+			const action = given(actor.chooseAction(ALL_AT_ONCE_STATE));
+			expect(given(service.chooseAction({ scene, state: ALL_AT_ONCE_STATE }))).toEqual({ actorIndex: 0, action });
+			expect(rowsOf(database)).toEqual([{ actorIndex: 0, agent, ...actor.stored, scene, action }]);
+		}
 	});
 
 	it('goes on from the context it kept', async () => {
-		const { database, service, state } = await agentFirst();
-		const [row] = rowOf(database);
-		database
-			.update(agentActor)
-			.set({ context: { ...(row?.context as object), asked: 41 } })
-			.run();
-		given(service.chooseAction({ scene: 1, state }));
-		expect(rowOf(database)[0]?.context).toMatchObject({ asked: 42, note: 'done' });
+		const { database, service } = await openedAgent();
+		database.update(agentActor).set({ context: { askedCount: 41 } }).run();
+		given(service.chooseAction({ scene: 1, state: STATE }));
+		expect(rowsOf(database)[0]?.context).toEqual({ askedCount: 42 });
 	});
 
 	it('gives the action it chose for a scene again, and chooses nothing, when asked twice for it', async () => {
-		const { database, service, state } = await agentFirst();
-		const first = given(service.chooseAction({ scene: 1, state }));
-		const after = rowOf(database);
-		expect([given(service.chooseAction({ scene: 1, state })), rowOf(database)]).toEqual([first, after]);
+		const { database, service } = await openedAgent();
+		const first = given(service.chooseAction({ scene: 1, state: STATE }));
+		const after = rowsOf(database);
+		expect([given(service.chooseAction({ scene: 1, state: STATE })), rowsOf(database)]).toEqual([first, after]);
 	});
 
 	it("fails with ActorFailed when the agent's own rules fail, and writes nothing", async () => {
-		const database = await emptyDatabase();
-		const { sceneReport } = await startedSession({ agentKeys: [TAKER, undefined] });
-		const service = given(AgentActorService.open({ database, tomaton: runnable(), actorIndex: 0, agentInput: changedTaker(failsToTake), seed: [] }));
-		const before = rowOf(database);
-		const failure = failureOf(service.chooseAction({ scene: 1, state: sceneReport.actorStatesYetToSubmit[0] as ActorState }));
-		expect([failure._tag, failure._tag === 'ActorFailed' && failure.actorIndex, rowOf(database)]).toEqual(['ActorFailed', 0, before]);
+		const { database, service } = await openedAgent(FAILS);
+		const before = rowsOf(database);
+		expect(failureOf(service.chooseAction({ scene: 1, state: STATE }))).toMatchObject({ _tag: 'ActorFailed', actorIndex: 0, path: 'states.start.assigns[0].value' });
+		expect(rowsOf(database)).toEqual(before);
 	});
 
 	it('writes nothing when the transaction it runs in is rolled back', async () => {
-		const { database, service, state } = await agentFirst();
-		const before = rowOf(database);
-		failureOf(inTransaction({ database, effect: service.chooseAction({ scene: 1, state }).pipe(Effect.andThen(Effect.fail('stopped'))) }));
-		expect(rowOf(database)).toEqual(before);
+		const { database, service } = await openedAgent();
+		const before = rowsOf(database);
+		failureOf(inTransaction({ database, effect: service.chooseAction({ scene: 1, state: STATE }).pipe(Effect.andThen(Effect.fail('stopped'))) }));
+		expect(rowsOf(database)).toEqual(before);
 	});
 });
 
@@ -113,10 +114,10 @@ describe('sessionFailureOfAgent', () => {
 	it("is an actor's failure when the agent's own rules failed, and the tomaton's when the tomaton's did", () => {
 		expect([
 			sessionFailureOfAgent(new ActorFailed({ actorIndex: 2, path: 'states.take', message: 'no such index' })),
-			sessionFailureOfAgent(new TomatonFailed({ path: 'mainFunction.info.myScore', message: 'no such index' })),
+			sessionFailureOfAgent(new TomatonFailed({ path: 'main.extractors.info', message: 'no such index' })),
 		]).toEqual([
 			{ type: 'actor', actorIndex: 2, path: 'states.take', message: 'no such index' },
-			{ type: 'tomaton', path: 'mainFunction.info.myScore', message: 'no such index' },
+			{ type: 'tomaton', path: 'main.extractors.info', message: 'no such index' },
 		]);
 	});
 });

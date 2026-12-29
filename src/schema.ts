@@ -15,8 +15,8 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const sessionStart = sqliteTable('session_start', {
 	/** Always 1. */
 	id: integer('id').primaryKey(),
-	/** The tomaton's JSON. */
-	tomaton: text('tomaton', { mode: 'json' }).notNull(),
+	/** The JSON of `main.json`, whose tomaton is made again whenever the session is resumed. `init.json` and the initial context are used once and not kept. */
+	main: text('main', { mode: 'json' }).notNull(),
 	actorCount: integer('actor_count').notNull(),
 	/** The `Seeds` the session was opened with. */
 	seeds: text('seeds', { mode: 'json' }).notNull(),
@@ -48,12 +48,12 @@ export const sessionStanding = sqliteTable('session_standing', {
 	hasFailed: integer('has_failed', { mode: 'boolean' }).notNull(),
 	/** The indices of the actors who are active in this scene; none once it is over. */
 	activeActors: text('active_actors', { mode: 'json' }).notNull(),
-	/** The runner's `SessionState`. */
-	runnerState: text('runner_state', { mode: 'json' }).notNull(),
+	/** The context of the session's tomaton. */
+	context: text('context', { mode: 'json' }).notNull(),
+	/** The random state the tomaton draws from next. */
+	random: text('random', { mode: 'json' }).notNull(),
 	/** The random state of the order of each scene's actions. */
 	orderRandom: text('order_random', { mode: 'json' }).notNull(),
-	/** The recorder's `StoredRecorder`. */
-	recorder: text('recorder', { mode: 'json' }).notNull(),
 });
 
 /** The action of each actor who submitted for the scene, emptied when the scene is performed. */

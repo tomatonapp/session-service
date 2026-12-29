@@ -4,21 +4,14 @@
  * session that is over, shown so from its whole record alone.
  *
  * It is worked out from a sequencer and lines of its record, and the whole
- * record is with whoever keeps the session: that is why it is the session
- * storage's and not the tomaton's. Nothing here reads a database.
+ * record is with whoever keeps the session, so it is not in `session/`.
+ * Nothing here reads a database.
  */
-import {
-	checkIsActorOrAudience,
-	type TomatonAction,
-	type ActionSequencer,
-	type SessionRecord,
-	requireActorCount,
-	AUDIENCE,
-	type ShownViews,
-	shownEndingOf,
-	shownViewsOf,
-} from '@tomatonapp/tomaton-v1';
 import { Effect } from 'effect';
+import type { ActionSequencer } from './session/action_sequencer.ts';
+import { AUDIENCE, type TomatonAction } from './session/actors.ts';
+import type { SessionRecord } from './session/session_record.ts';
+import { checkIsActorOrAudience, requireActorCount, type ShownViews, shownEndingOf, shownViewsOf } from './session/shown_session.ts';
 
 /** A session as one actor, or the audience, is shown it while it goes on: their entries of the lines it was made from, and how the session stands now. It holds only what that actor may see. */
 export interface LiveSession {
@@ -48,11 +41,14 @@ const submittedOf = ({ sequencer, actorIndex }: { readonly sequencer: ActionSequ
 	return action === undefined ? {} : { submittedAction: action };
 };
 
-/** Whether the actor at `actorIndex` is active now, and their info. Neither for the audience, nor once the session failed, when the sequencer has no state for anyone. */
-const actorStateOfActor = ({ sequencer, actorIndex }: { readonly sequencer: ActionSequencer; readonly actorIndex: number }): Pick<LiveSession, 'isActive' | 'info'> => {
-	const state = actorIndex === AUDIENCE ? undefined : sequencer.actorStates[actorIndex];
-	return state === undefined ? { isActive: false } : { isActive: state.isActive, info: state.info };
-};
+/** Whether the actor at `actorIndex` is active now, and their info. No info for the audience, nor once the session failed, when nobody is given anything more. */
+const standingOfActor = Effect.fnUntraced(function* ({ sequencer, actorIndex }: { readonly sequencer: ActionSequencer; readonly actorIndex: number }) {
+	if (actorIndex === AUDIENCE || sequencer.hasFailed) {
+		return { isActive: false };
+	}
+	const { isActive, info } = yield* sequencer.actorStateOf(actorIndex);
+	return { isActive, info };
+});
 
 /**
  * The session `sequencer` holds as `actorIndex` is shown it now: an actor's
@@ -76,7 +72,7 @@ export const liveSessionOf = Effect.fn('liveSessionOf')(function* ({
 		actorIndex,
 		views: shownViewsOf({ record, actorIndex }),
 		scene: sequencer.scene,
-		...actorStateOfActor({ sequencer, actorIndex }),
+		...(yield* standingOfActor({ sequencer, actorIndex })),
 		...submittedOf({ sequencer, actorIndex }),
 		awaitedActors: sequencer.actorsYetToSubmit,
 		...shownEndingOf(record),

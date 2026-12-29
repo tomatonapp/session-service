@@ -1,64 +1,47 @@
 /** A session as one actor, or the audience, is shown it while it goes on: their views of some lines of its record, and what that actor may do now; and once it is over, from its record alone. */
-import { ActionSequencer, type SessionRecord, SessionRecorder, type ActorAction, secretLineOf, seedsOf, AUDIENCE, shownViewsOf } from '@tomatonapp/tomaton-v1';
+import { PASS, take, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { type LiveSession, liveSessionOf, liveSessionOfFinishedRecord } from '../live_session.ts';
-import { type Draft, given, PASS, runnable, proceededInMemory, take, validTaker } from './services.ts';
+import type { ActionSequencer } from '../session/action_sequencer.ts';
+import { type ActorAction, AUDIENCE } from '../session/actors.ts';
+import { seedsOf } from '../session/seeds.ts';
+import { type SessionRecord, secretLineOf } from '../session/session_record.ts';
+import { shownViewsOf } from '../session/shown_session.ts';
+import { resumedFrom } from '../session/test/sessions.ts';
+import { changedPickUp, everyoneActive, FAILS, given, proceededInMemory, TAKES_ONE } from './services.ts';
 
-/** An actor of a session a test proceeds: a person, the small agent, or the small agent after a change. */
-type TestActor = 'person' | 'agent' | ((agent: Draft) => void);
+/** An actor of a session a test proceeds: a person, the agent that takes one card, or the agent that fails. */
+type TestActor = 'person' | 'agent' | 'failing agent';
 
-/** A session proceeded in memory: its sequencer, and the recorder that watched it from the start. */
-interface Proceeded {
-	readonly sequencer: ActionSequencer;
-	readonly recorder: SessionRecorder;
-}
+const AGENT_NUMBERS = { person: undefined, agent: TAKES_ONE, 'failing agent': FAILS } as const;
 
-/** The small tomaton where everyone is active, whoever `context.currentActorIndex` names. */
-const everyoneActive = (tomaton: Draft) => {
-	tomaton.mainFunction.states.start.activeActors = 'actors';
-};
+/** A session of Pick Up, or of `app`, among `actors`, from seed 1, proceeded in memory as far as the agents and the people's actions take it. */
+const proceededWith = ({ actors, ...rest }: { readonly actors: ReadonlyArray<TestActor>; readonly app?: TestApp; readonly personActions?: ReadonlyArray<ActorAction> }): ActionSequencer =>
+	proceededInMemory({ agentNumbers: actors.map((actor) => AGENT_NUMBERS[actor]), seed: 1, ...rest });
 
-/** The small agent whose rules fail whenever it takes cards. */
-const failsToTake = (agent: Draft) => {
-	agent.mainFunction.states.take.assigns[0].value = 'context.counts[9]';
-};
+/** What `actorIndex` is shown of the session of `sequencer` now, with `record` as the lines it is made from (the whole record, unless a test gives others). */
+const liveOf = ({ sequencer, actorIndex, record = sequencer.recorded }: { readonly sequencer: ActionSequencer; readonly actorIndex: number; readonly record?: SessionRecord }): LiveSession =>
+	Effect.runSync(liveSessionOf({ sequencer, record, actorIndex }));
 
-/** A session of the small tomaton after `tomaton` among `actors`, from seed 1, proceeded in memory as far as the agents and the people's actions take it. */
-const proceededWith = ({ actors, tomaton: change, personActions = [] }: { readonly actors: ReadonlyArray<TestActor>; readonly tomaton?: (tomaton: Draft) => void; readonly personActions?: ReadonlyArray<ActorAction> }): Proceeded => {
-	const tomaton = runnable(change);
-	const agents = actors.map((actor) => (actor === 'person' ? undefined : validTaker({ tomaton, ...(typeof actor === 'function' ? { change: actor } : {}) })));
-	const { sequencer, recorder } = proceededInMemory({ tomaton, agents, seeds: seedsOf({ seed: 1, actorCount: actors.length }), personActions });
-	return { sequencer, recorder };
-};
+/** A person as actor 0 and an agent as actor 1: it waits for the person, who is first. */
+const waitingForPerson = () => proceededWith({ actors: ['person', 'agent'] });
 
-/** `proceeded` stored and resumed, with a recorder that records only what happens from then on. */
-const resumedOf = ({ proceeded, tomaton }: { readonly proceeded: Proceeded; readonly tomaton: (tomaton: Draft) => void }): Proceeded => {
-	const recorder = SessionRecorder.resume({ stored: proceeded.recorder.stored });
-	const sequencer = given(ActionSequencer.resume({ tomaton: runnable(tomaton), stored: proceeded.sequencer.stored, recorder }));
-	recorder.watch(sequencer.progressStore);
-	return { sequencer, recorder };
-};
+/** Everyone is active, with people as actors 0 and 1 and an agent as actor 2: the agent has submitted, and the scene waits for both people. */
+const waitingForPeople = () => proceededWith({ actors: ['person', 'person', 'agent'], app: changedPickUp(everyoneActive) });
 
-/** What `actorIndex` is shown of `proceeded` now, with `record` as the lines it is made from (the whole record, unless a test gives others). */
-const liveOf = ({ proceeded, actorIndex, record = proceeded.recorder.record }: { readonly proceeded: Proceeded; readonly actorIndex: number; readonly record?: SessionRecord }): LiveSession =>
-	Effect.runSync(liveSessionOf({ sequencer: proceeded.sequencer, record, actorIndex }));
+/** Two agents, who take the deck one card at a time. */
+const finished = () => proceededWith({ actors: ['agent', 'agent'] });
 
-/** A person as actor 0 and the small agent as actor 1: it waits for the person, whom `context.currentActorIndex` names. */
-const waitingForPerson = (): Proceeded => proceededWith({ actors: ['person', 'agent'] });
-
-/** The small tomaton where everyone is active, with people as actors 0 and 1 and the small agent as actor 2: the agent has submitted, and the scene waits for both people. */
-const waitingForPeople = (): Proceeded => proceededWith({ actors: ['person', 'person', 'agent'], tomaton: everyoneActive });
-
-/** A person as actor 0 who takes a card, and the small agent as actor 1, which fails once it is active. */
-const failedWithPerson = (): Proceeded => proceededWith({ actors: ['person', failsToTake], personActions: [{ actorIndex: 0, action: take(1) }] });
+/** A person as actor 0 who takes a card, and an agent as actor 1, which fails once it is active. */
+const failedWithPerson = () => proceededWith({ actors: ['person', 'failing agent'], personActions: [{ actorIndex: 0, action: take(1) }] });
 
 describe('liveSessionOf', () => {
 	it('gives a person their views of the record, the scene, that they are active, their info, and that the scene waits for them, side by side', () => {
-		const proceeded = waitingForPerson();
-		expect(liveOf({ proceeded, actorIndex: 0 })).toEqual({
+		const sequencer = waitingForPerson();
+		expect(liveOf({ sequencer, actorIndex: 0 })).toEqual({
 			actorIndex: 0,
-			views: shownViewsOf({ record: proceeded.recorder.record, actorIndex: 0 }),
+			views: shownViewsOf({ record: sequencer.recorded, actorIndex: 0 }),
 			scene: 1,
 			isActive: true,
 			info: { isCurrentActor: true, deckSize: 6, myScore: 0 },
@@ -67,92 +50,92 @@ describe('liveSessionOf', () => {
 	});
 
 	it('gives an actor who is not active now their info all the same', () => {
-		const live = liveOf({ proceeded: waitingForPerson(), actorIndex: 1 });
+		const live = liveOf({ sequencer: waitingForPerson(), actorIndex: 1 });
 		expect([live.isActive, live.info]).toEqual([false, { isCurrentActor: false, deckSize: 6, myScore: 0 }]);
 	});
 
 	it('cuts the record down to what that actor may see, and says nothing of how it ended while it goes on', () => {
-		const live = liveOf({ proceeded: waitingForPerson(), actorIndex: 0 });
+		const live = liveOf({ sequencer: waitingForPerson(), actorIndex: 0 });
 		expect([live.actorIndex, live.views.length]).toEqual([0, 1]);
 		expect(['result' in live, 'failed' in live, 'isOver' in live]).toEqual([false, false, false]);
 	});
 
 	it('says that an actor has submitted with the action they submitted, and no longer waits for them', () => {
-		const proceeded = waitingForPeople();
-		given(proceeded.sequencer.submit({ actorIndex: 0, scene: proceeded.sequencer.scene, action: take(1) }));
-		const live = liveOf({ proceeded, actorIndex: 0 });
+		const sequencer = waitingForPeople();
+		given(sequencer.submit({ actorIndex: 0, scene: sequencer.scene, action: take(1) }));
+		const live = liveOf({ sequencer, actorIndex: 0 });
 		expect([live.submittedAction, live.awaitedActors]).toEqual([take(1), [1]]);
 	});
 
 	it('has no submitted action for an actor who has not submitted, and still waits for them', () => {
-		const proceeded = waitingForPeople();
-		given(proceeded.sequencer.submit({ actorIndex: 0, scene: proceeded.sequencer.scene, action: take(1) }));
-		const live = liveOf({ proceeded, actorIndex: 1 });
+		const sequencer = waitingForPeople();
+		given(sequencer.submit({ actorIndex: 0, scene: sequencer.scene, action: take(1) }));
+		const live = liveOf({ sequencer, actorIndex: 1 });
 		expect(['submittedAction' in live, live.awaitedActors]).toEqual([false, [1]]);
 	});
 
 	it('gives the audience the audience views, nothing to send, no info, and no submitted action', () => {
-		const live = liveOf({ proceeded: waitingForPeople(), actorIndex: AUDIENCE });
+		const live = liveOf({ sequencer: waitingForPeople(), actorIndex: AUDIENCE });
 		expect([live.actorIndex, live.isActive, 'info' in live, 'submittedAction' in live, live.awaitedActors]).toEqual([AUDIENCE, false, false, false, [0, 1]]);
 	});
 
 	it('gives an agent actor what the agent is shown, and the action it submitted', () => {
-		const live = liveOf({ proceeded: waitingForPeople(), actorIndex: 2 });
-		expect([live.actorIndex, live.isActive, live.submittedAction]).toEqual([2, true, take(3)]);
+		const live = liveOf({ sequencer: waitingForPeople(), actorIndex: 2 });
+		expect([live.actorIndex, live.isActive, live.submittedAction]).toEqual([2, true, take(1)]);
 	});
 
 	it('says that a session is over with its result, and nothing to send and nobody waited for', () => {
-		const live = liveOf({ proceeded: proceededWith({ actors: ['agent', 'agent'] }), actorIndex: 0 });
+		const live = liveOf({ sequencer: finished(), actorIndex: 0 });
 		expect([live.result?.length, live.isActive, live.awaitedActors]).toEqual([2, false, []]);
 	});
 
 	it('says that a session failed with the scene it stopped in, and no result, nothing to send, no info, and nobody waited for', () => {
-		const live = liveOf({ proceeded: failedWithPerson(), actorIndex: 0 });
+		const live = liveOf({ sequencer: failedWithPerson(), actorIndex: 0 });
 		expect([live.result, live.failed, live.isActive, 'info' in live, live.awaitedActors]).toEqual([undefined, { scene: 2 }, false, false, []]);
 	});
 
 	it('says as its scene once the session is over one more than the scenes performed, as the counting gives it', () => {
-		const proceeded = proceededWith({ actors: ['agent', 'agent'] });
-		const end = proceeded.recorder.record.find((line) => line.type === 'end');
-		expect([liveOf({ proceeded, actorIndex: AUDIENCE }).scene, end?.type === 'end' && end.scenes]).toEqual([3, 2]);
+		const sequencer = finished();
+		const end = sequencer.recorded.find((line) => line.type === 'end');
+		expect([liveOf({ sequencer, actorIndex: AUDIENCE }).scene, end?.type === 'end' && end.scenes]).toEqual([7, 6]);
 	});
 
-	it('gives a resumed sequencer the views of the whole record it is given, though its recorder recorded only what happened since', () => {
-		const proceeded = proceededWith({ actors: ['person', 'person'], personActions: [{ actorIndex: 0, action: PASS }] });
-		const resumed = resumedOf({ proceeded, tomaton: () => {} });
-		const live = liveOf({ proceeded: resumed, actorIndex: AUDIENCE, record: proceeded.recorder.record });
-		expect([resumed.recorder.record.length, live.views.length, live.scene, live.awaitedActors]).toEqual([0, 2, 2, [1]]);
+	it('gives a resumed sequencer the views of the whole record it is given, though it recorded nothing since', () => {
+		const sequencer = proceededWith({ actors: ['person', 'person'], personActions: [{ actorIndex: 0, action: PASS }] });
+		const resumed = resumedFrom({ sequencer });
+		const live = liveOf({ sequencer: resumed, actorIndex: AUDIENCE, record: sequencer.recorded });
+		expect([resumed.recorded.length, live.views.length, live.scene, live.awaitedActors]).toEqual([0, 2, 2, [1]]);
 	});
 
 	it('gives, from the lines one scene added, only the views they hold, and the rest as the session stands now', () => {
-		const resumed = resumedOf({ proceeded: proceededWith({ actors: ['person', 'person'] }), tomaton: () => {} });
-		given(resumed.sequencer.submit({ actorIndex: 0, scene: resumed.sequencer.scene, action: PASS }));
-		given(resumed.sequencer.performScene());
-		const live = liveOf({ proceeded: resumed, actorIndex: AUDIENCE });
+		const resumed = resumedFrom({ sequencer: proceededWith({ actors: ['person', 'person'] }) });
+		given(resumed.submit({ actorIndex: 0, scene: resumed.scene, action: PASS }));
+		given(resumed.performScene({ listeners: [] }));
+		const live = liveOf({ sequencer: resumed, actorIndex: AUDIENCE });
 		expect([live.views.map(({ scene }) => scene), live.scene, live.awaitedActors]).toEqual([[1], 2, [1]]);
 	});
 
 	it('gives the result only when the lines it is given hold the end', () => {
-		const proceeded = proceededWith({ actors: ['agent', 'agent'] });
-		const withoutTheEnd = proceeded.recorder.record.filter((line) => line.type !== 'end');
-		expect(['result' in liveOf({ proceeded, actorIndex: 0, record: withoutTheEnd }), liveOf({ proceeded, actorIndex: 0 }).result?.length]).toEqual([false, 2]);
+		const sequencer = finished();
+		const withoutTheEnd = sequencer.recorded.filter((line) => line.type !== 'end');
+		expect(['result' in liveOf({ sequencer, actorIndex: 0, record: withoutTheEnd }), liveOf({ sequencer, actorIndex: 0 }).result?.length]).toEqual([false, 2]);
 	});
 
 	it('needs no start line: whether the index is an actor is asked of the sequencer', () => {
-		const proceeded = waitingForPerson();
-		const record = proceeded.recorder.record.filter((line) => line.type !== 'start');
-		expect(liveOf({ proceeded, actorIndex: 1, record }).views).toHaveLength(0);
+		const sequencer = waitingForPerson();
+		const record = sequencer.recorded.filter((line) => line.type !== 'start');
+		expect(liveOf({ sequencer, actorIndex: 1, record }).views).toHaveLength(0);
 	});
 
 	it.each([5, -2, 0.5])('refuses %d, an index the session does not have, as showing a record does', (actorIndex) => {
-		const proceeded = waitingForPerson();
-		const refused = Effect.runSync(Effect.flip(liveSessionOf({ sequencer: proceeded.sequencer, record: proceeded.recorder.record, actorIndex })));
-		expect([refused._tag, refused.reason, refused.message]).toEqual(['RecordRefused', 'not_an_actor', `there is no actor ${actorIndex} in a session of 2; the audience asks with -1`]);
+		const sequencer = waitingForPerson();
+		const refused = Effect.runSync(Effect.flip(liveSessionOf({ sequencer, record: sequencer.recorded, actorIndex })));
+		expect(refused).toMatchObject({ _tag: 'RecordRefused', reason: 'not_an_actor', message: `there is no actor ${actorIndex} in a session of 2; the audience asks with -1` });
 	});
 });
 
-/** The whole record of the session of `proceeded`, which is over, with the `secret` line last, as whoever keeps the session adds it. */
-const wholeRecordOf = (proceeded: Proceeded): SessionRecord => [...proceeded.recorder.record, secretLineOf(seedsOf({ seed: 1, actorCount: proceeded.sequencer.actorCount }))];
+/** The whole record of the session of `sequencer`, which is over, with the `secret` line last, as whoever keeps the session adds it. */
+const wholeRecordOf = (sequencer: ActionSequencer): SessionRecord => [...sequencer.recorded, secretLineOf(seedsOf({ seed: 1, actorCount: sequencer.actorCount }))];
 
 /** What `actorIndex` is shown of the session `record` holds the whole of. */
 const finishedOf = ({ record, actorIndex }: { readonly record: SessionRecord; readonly actorIndex: number }): LiveSession => Effect.runSync(liveSessionOfFinishedRecord({ record, actorIndex }));
@@ -162,21 +145,21 @@ const withoutInfo = ({ info: _info, ...liveSession }: LiveSession): LiveSession 
 
 describe('liveSessionOfFinishedRecord', () => {
 	it.each([0, 1, AUDIENCE])('gives actor %d of a session over by its result what the sequencer gives them, but their info', (actorIndex) => {
-		const proceeded = proceededWith({ actors: ['agent', 'agent'] });
-		expect(finishedOf({ record: wholeRecordOf(proceeded), actorIndex })).toEqual(withoutInfo(liveOf({ proceeded, actorIndex })));
+		const sequencer = finished();
+		expect(finishedOf({ record: wholeRecordOf(sequencer), actorIndex })).toEqual(withoutInfo(liveOf({ sequencer, actorIndex })));
 	});
 
 	it('gives a session that failed what the sequencer gives, the scene it stopped in and no result', () => {
-		const proceeded = failedWithPerson();
-		const finished = finishedOf({ record: wholeRecordOf(proceeded), actorIndex: 0 });
-		expect([finished, finished.failed]).toEqual([liveOf({ proceeded, actorIndex: 0 }), { scene: 2 }]);
+		const sequencer = failedWithPerson();
+		const shown = finishedOf({ record: wholeRecordOf(sequencer), actorIndex: 0 });
+		expect([shown, shown.failed]).toEqual([liveOf({ sequencer, actorIndex: 0 }), { scene: 2 }]);
 	});
 
 	it('gives every view of the whole session, nobody active or awaited, no info and no submitted action', () => {
-		const proceeded = proceededWith({ actors: ['agent', 'agent'] });
-		const finished = finishedOf({ record: wholeRecordOf(proceeded), actorIndex: 1 });
-		expect([finished.views, finished.isActive, finished.awaitedActors, 'info' in finished, 'submittedAction' in finished]).toEqual([
-			shownViewsOf({ record: proceeded.recorder.record, actorIndex: 1 }),
+		const sequencer = finished();
+		const shown = finishedOf({ record: wholeRecordOf(sequencer), actorIndex: 1 });
+		expect([shown.views, shown.isActive, shown.awaitedActors, 'info' in shown, 'submittedAction' in shown]).toEqual([
+			shownViewsOf({ record: sequencer.recorded, actorIndex: 1 }),
 			false,
 			[],
 			false,
@@ -185,12 +168,12 @@ describe('liveSessionOfFinishedRecord', () => {
 	});
 
 	it.each([2, -2, 0.5])('refuses %d, an index the session does not have, by its start line', (actorIndex) => {
-		const refused = Effect.runSync(Effect.flip(liveSessionOfFinishedRecord({ record: wholeRecordOf(proceededWith({ actors: ['agent', 'agent'] })), actorIndex })));
+		const refused = Effect.runSync(Effect.flip(liveSessionOfFinishedRecord({ record: wholeRecordOf(finished()), actorIndex })));
 		expect([refused._tag, refused.reason]).toEqual(['RecordRefused', 'not_an_actor']);
 	});
 
 	it('refuses a record without its start line', () => {
-		const record = wholeRecordOf(proceededWith({ actors: ['agent', 'agent'] })).filter((line) => line.type !== 'start');
+		const record = wholeRecordOf(finished()).filter((line) => line.type !== 'start');
 		const refused = Effect.runSync(Effect.flip(liveSessionOfFinishedRecord({ record, actorIndex: 0 })));
 		expect([refused._tag, refused.reason]).toEqual(['RecordRefused', 'no_start']);
 	});
@@ -198,13 +181,13 @@ describe('liveSessionOfFinishedRecord', () => {
 
 describe('awaitedActors', () => {
 	it('is each actor who is active and has not submitted, in actor order, whoever chooses their actions', () => {
-		const proceeded = proceededWith({ actors: ['person', 'person', 'person'], tomaton: everyoneActive });
-		given(proceeded.sequencer.submit({ actorIndex: 1, scene: proceeded.sequencer.scene, action: PASS }));
-		expect(liveOf({ proceeded, actorIndex: AUDIENCE }).awaitedActors).toEqual([0, 2]);
+		const sequencer = proceededWith({ actors: ['person', 'person', 'person'], app: changedPickUp(everyoneActive) });
+		given(sequencer.submit({ actorIndex: 1, scene: sequencer.scene, action: PASS }));
+		expect(liveOf({ sequencer, actorIndex: AUDIENCE }).awaitedActors).toEqual([0, 2]);
 	});
 
 	it('leaves out an actor who is not active now', () => {
 		// Actor 0 is active, and actors 1 and 2 are not.
-		expect(liveOf({ proceeded: proceededWith({ actors: ['person', 'person', 'person'] }), actorIndex: AUDIENCE }).awaitedActors).toEqual([0]);
+		expect(liveOf({ sequencer: proceededWith({ actors: ['person', 'person', 'person'] }), actorIndex: AUDIENCE }).awaitedActors).toEqual([0]);
 	});
 });

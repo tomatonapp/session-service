@@ -19,14 +19,14 @@ CREATE TABLE `session_standing` (
 	`is_over` integer NOT NULL,
 	`has_failed` integer NOT NULL,
 	`active_actors` text NOT NULL,
-	`runner_state` text NOT NULL,
-	`order_random` text NOT NULL,
-	`recorder` text NOT NULL
+	`context` text NOT NULL,
+	`random` text NOT NULL,
+	`order_random` text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `session_start` (
 	`id` integer PRIMARY KEY NOT NULL,
-	`tomaton` text NOT NULL,
+	`main` text NOT NULL,
 	`actor_count` integer NOT NULL,
 	`seeds` text NOT NULL
 );

@@ -2,29 +2,22 @@
  * One agent actor kept in a database, by its actor index: its agent's JSON,
  * the context and the random state it left, and the action it last chose.
  * It chooses the actor's action when its keeper asks, and keeps what the agent
- * left. It is handed the session's tomaton and does not keep it.
+ * left. It knows nothing of the session's tomaton: whether an action is one of
+ * it is found where it is submitted.
  *
  * The devkit keeps every agent actor of a session in the session's database;
  * the site keeps each in a Durable Object of its own.
  */
-import {
-	type TomatonAction,
-	type TomatonFailed,
-	type SessionFailure,
-	AgentActor,
-	type ActorAction,
-	type ActorFailed,
-	type ActorState,
-	readAgent,
-	StoredAgentActor,
-	type ValidTomaton,
-	type ValidAgent,
-} from '@tomatonapp/tomaton-v1';
+import type { TomatonFailed } from '@tomatonapp/tomaton';
 import { eq } from 'drizzle-orm';
 import { Effect, Schema } from 'effect';
 import type { SessionDatabase } from './session_tables.ts';
 import { agentActor } from './schema.ts';
 import { readStored, refuse } from './service_failures.ts';
+import type { ActorAction, ActorState, TomatonAction } from './session/actors.ts';
+import { AgentActor, type ActorFailed, StoredAgentActor } from './session/agent_actor.ts';
+import { makeSeededTomaton, type SeededTomaton } from './session/seeded_tomaton.ts';
+import type { SessionFailure } from './session/session_failure.ts';
 
 /** The action an agent actor chose for a scene, as its row keeps it. */
 const ChosenAction = Schema.Struct({ scene: Schema.Int, action: Schema.Record(Schema.String, Schema.Unknown) });
@@ -44,54 +37,54 @@ const actionChosenFor = ({ row, scene }: { readonly row: { readonly scene: numbe
 	row.scene === scene ? readStored({ schema: ChosenAction, value: { scene: row.scene, action: row.action }, table: 'agent_actor' }).pipe(Effect.map(({ action }): TomatonAction => action)) : Effect.succeed(undefined);
 
 export class AgentActorService {
-	readonly agent: ValidAgent;
+	readonly #agent: SeededTomaton;
 	readonly #database: SessionDatabase;
 	readonly #actorIndex: number;
 
-	private constructor({ database, actorIndex, agent }: { readonly database: SessionDatabase; readonly actorIndex: number; readonly agent: ValidAgent }) {
+	private constructor({ database, actorIndex, agent }: { readonly database: SessionDatabase; readonly actorIndex: number; readonly agent: SeededTomaton }) {
 		this.#database = database;
 		this.#actorIndex = actorIndex;
-		this.agent = agent;
+		this.#agent = agent;
 	}
 
 	/**
-	 * Opens the agent actor of `actorIndex` in `database`: reads `agentInput`
-	 * as an agent of `tomaton`, and keeps it with what an agent actor of `seed`
-	 * starts from. Refused for an actor that has one there; fails with
-	 * `InvalidAgent` for an agent that is not one of the tomaton, writing nothing.
+	 * Opens the agent actor of `actorIndex` in `database`: keeps `agent`, the
+	 * JSON of an `agent.json`, with what an agent actor of `seed` starts from,
+	 * which is `initialContext`, its `initial-context.json`. Refused for an actor
+	 * that has one there; fails with `InvalidTomaton` for an agent no tomaton can
+	 * be made of, writing nothing. The JSON is trusted, and not validated.
 	 */
 	static open({
 		database,
-		tomaton,
 		actorIndex,
-		agentInput,
+		agent,
+		initialContext,
 		seed,
 	}: {
 		readonly database: SessionDatabase;
-		readonly tomaton: ValidTomaton;
 		readonly actorIndex: number;
-		readonly agentInput: unknown;
+		readonly agent: unknown;
+		readonly initialContext: unknown;
 		readonly seed: ReadonlyArray<number>;
 	}) {
 		return Effect.gen(function* () {
 			if ((yield* readAgentActorRow({ database, actorIndex })) !== undefined) {
 				return yield* refuse({ reason: 'has_agent_actor', message: `an agent actor of actor ${actorIndex} was opened here already` });
 			}
-			const agent = yield* readAgent({ tomaton, input: agentInput });
+			const seeded = yield* makeSeededTomaton(agent);
 			database
 				.insert(agentActor)
-				.values({ actorIndex, agent: agentInput, ...new AgentActor({ agent, seed }).stored })
+				.values({ actorIndex, agent, ...AgentActor.open({ agent: seeded, initialContext, seed }).stored })
 				.run();
-			return new AgentActorService({ database, actorIndex, agent });
+			return new AgentActorService({ database, actorIndex, agent: seeded });
 		});
 	}
 
-	/** The agent actor of `actorIndex` that `database` keeps, its agent read again for `tomaton`. Refused where none was opened. */
-	static resume({ database, tomaton, actorIndex }: { readonly database: SessionDatabase; readonly tomaton: ValidTomaton; readonly actorIndex: number }) {
+	/** The agent actor of `actorIndex` that `database` keeps, its agent's tomaton made again. Refused where none was opened. */
+	static resume({ database, actorIndex }: { readonly database: SessionDatabase; readonly actorIndex: number }) {
 		return Effect.gen(function* () {
 			const row = yield* requireAgentActorRow({ database, actorIndex });
-			const agent = yield* readAgent({ tomaton, input: row.agent });
-			return new AgentActorService({ database, actorIndex, agent });
+			return new AgentActorService({ database, actorIndex, agent: yield* makeSeededTomaton(row.agent) });
 		});
 	}
 
@@ -105,13 +98,12 @@ export class AgentActorService {
 	 * active, and keeps the context and the random state the agent left with
 	 * the scene and the action. For a scene it chose an action for already, it
 	 * gives that action again and chooses nothing. Fails when the agent's own
-	 * rules fail (`ActorFailed`), or the tomaton's in what it was shown
-	 * (`TomatonFailed`), and then writes nothing.
+	 * rules fail (`ActorFailed`), and then writes nothing.
 	 */
 	chooseAction({ scene, state }: { readonly scene: number; readonly state: ActorState }) {
 		const database = this.#database;
 		const actorIndex = this.#actorIndex;
-		const agent = this.agent;
+		const agent = this.#agent;
 		return Effect.gen(function* () {
 			const row = yield* requireAgentActorRow({ database, actorIndex });
 			const chosen = yield* actionChosenFor({ row, scene });
