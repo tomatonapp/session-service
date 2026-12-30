@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { PASS, take } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SessionService } from '../../session_service.ts';
-import { submittedAction } from '../../schema.ts';
+import { SyncSessionService } from '../../sync/sync_session_service.ts';
+import { submittedAction } from '../../sync/sync_tables.ts';
 import { openIn, TAKES_ONE } from '../../test/services.ts';
 import { IN_MEMORY, sessionDatabaseAt, openSessionDatabase, openSqliteStorage } from '../sqlite_storage.ts';
 
@@ -94,7 +94,7 @@ describe('openSessionDatabase', () => {
 		const path = join(folder, 'room.sqlite');
 		const { service } = Effect.runSync(openIn({ database: await Effect.runPromise(openSessionDatabase(path)), agentNumbers: [undefined, TAKES_ONE] }));
 		Effect.runSync(service.submit({ actorIndex: 0, scene: 1, action: take(1) }));
-		const reopened = Effect.runSync(SessionService.resume(await Effect.runPromise(openSessionDatabase(path))));
+		const reopened = Effect.runSync(SyncSessionService.resume(await Effect.runPromise(openSessionDatabase(path))));
 		expect(Effect.runSync(reopened.readSceneStanding())).toEqual({ scene: 1, isOver: false, activeActors: [0], isSceneReady: true, actorsYetToSubmit: [] });
 	});
 });
@@ -105,7 +105,7 @@ describe('sessionDatabaseAt', () => {
 		folders.push(folder);
 		const path = join(folder, 'room.sqlite');
 		Effect.runSync(openIn({ database: await Effect.runPromise(openSessionDatabase(path)), agentNumbers: [undefined, TAKES_ONE] }));
-		expect(Effect.runSync(SessionService.canResume(sessionDatabaseAt(path)))).toBe(true);
+		expect(Effect.runSync(SyncSessionService.canResume(sessionDatabaseAt(path)))).toBe(true);
 	});
 
 	it('makes no table', () => {

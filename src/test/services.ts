@@ -6,19 +6,19 @@
  */
 import { pickUp, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
-import { AgentActorService, sessionFailureOfAgent } from '../agent_actor_service.ts';
+import { AgentActorService, sessionFailureOfAgent } from '../sync/agent_actor_service.ts';
 import { IN_MEMORY, openSessionDatabase } from '../node/index.ts';
-import { ActionSequencer } from '../session/action_sequencer.ts';
-import type { ActorAction } from '../session/actors.ts';
-import { AgentActor } from '../session/agent_actor.ts';
-import { makeSeededTomaton } from '../session/seeded_tomaton.ts';
-import { type Seeds, seedsOf } from '../session/seeds.ts';
-import { type SessionRecord, secretLineOf } from '../session/session_record.ts';
-import { given, sessionTomatonOf } from '../session/test/sessions.ts';
-import { type SceneReport, SessionService } from '../session_service.ts';
-import type { SessionDatabase } from '../session_tables.ts';
+import { ActionSequencer } from '../sync/session/action_sequencer.ts';
+import type { ActorAction } from '../shared/actors/actors.ts';
+import { AgentActor } from '../shared/actors/agent_actor.ts';
+import { makeSeededTomaton } from '../shared/tomaton/seeded_tomaton.ts';
+import { type Seeds, seedsOf } from '../shared/tomaton/seeds.ts';
+import { type SessionRecord, secretLineOf } from '../sync/session/session_record.ts';
+import { chosenFromState, given, sessionTomatonOf } from './sessions.ts';
+import { type SceneReport, SyncSessionService } from '../sync/sync_session_service.ts';
+import type { SessionDatabase } from '../shared/database/session_tables.ts';
 
-export { as, changed, changedPickUp, drawsWhoIsNext, everyoneActive, failsOnThree, failureOf, given, pickUpExtracting } from '../session/test/sessions.ts';
+export { as, changed, chosenFromState, changedPickUp, drawsWhoIsNext, everyoneActive, failsOnThree, failureOf, given, pickUpExtracting } from './sessions.ts';
 
 /** The number of the agent of Pick Up that takes one card, the first agent of every test app. */
 export const TAKES_ONE = 0;
@@ -38,7 +38,7 @@ export interface Started {
 
 /** A session's service, and the service of each agent actor by its actor index. */
 export interface Services {
-	readonly service: SessionService;
+	readonly service: SyncSessionService;
 	readonly agentActorServices: ReadonlyMap<number, AgentActorService>;
 }
 
@@ -55,7 +55,7 @@ export const agentOfApp = ({ app, agentNumber }: { readonly app: TestApp; readon
 export const openIn = ({ database, agentNumbers, app = pickUp(), seed = 5, listeners = [] }: Started & { readonly database: SessionDatabase }) =>
 	Effect.gen(function* () {
 		const seeds = seedsOf({ seed, actorCount: agentNumbers.length });
-		const { service, sceneReport } = yield* SessionService.open({ database, app, actorCount: agentNumbers.length, seeds, listeners });
+		const { service, sceneReport } = yield* SyncSessionService.open({ database, app, actorCount: agentNumbers.length, seeds, listeners });
 		const agentActorServices = new Map<number, AgentActorService>();
 		for (const [actorIndex, agentNumber] of agentNumbers.entries()) {
 			if (agentNumber !== undefined) {
@@ -75,7 +75,7 @@ export const startedSession = async (started: Started) => {
 /** The services of the session `database` holds, each resumed from it. */
 export const resumedServices = (database: SessionDatabase) =>
 	Effect.gen(function* () {
-		const service = yield* SessionService.resume(database);
+		const service = yield* SyncSessionService.resume(database);
 		const agentActorServices = new Map<number, AgentActorService>();
 		for (const actorIndex of (yield* service.readSeeds()).actorSeeds.keys()) {
 			if (yield* AgentActorService.canResume({ database, actorIndex })) {
@@ -155,7 +155,7 @@ export const proceededInMemory = ({ agentNumbers, app = pickUp(), seed = 5, pers
 		Effect.gen(function* () {
 			const agentActor = agentActors[actorIndex];
 			if (agentActor !== undefined) {
-				return yield* agentActor.chooseAction(yield* sequencer.actorStateOf(actorIndex));
+				return yield* agentActor.chooseAction(chosenFromState(yield* sequencer.actorStateOf(actorIndex)));
 			}
 			const place = left.findIndex((actorAction) => actorAction.actorIndex === actorIndex);
 			return place === -1 ? undefined : left.splice(place, 1)[0]?.action;

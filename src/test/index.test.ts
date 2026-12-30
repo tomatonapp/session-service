@@ -13,7 +13,11 @@ import { IN_MEMORY, openSessionDatabase } from '../node/index.ts';
 /** Whether a file's text imports from one of Node's own modules (`node:fs`, `node:path`, ...). */
 const isImportingFromNode = (file: string): boolean => /(?:\bfrom|\bimport)\s*\(?\s*['"]node:/.test(readFileSync(file, 'utf8'));
 
-/** Every source file of the package, by its path from `src/`, the `test` folders left out. */
+/** The files a file imports by a relative path, each by its whole path. */
+const relativeImportsOf = (file: string): ReadonlyArray<string> =>
+	[...readFileSync(file, 'utf8').matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]+)['"]/g)].map(([, specifier = '']) => join(dirname(file), specifier));
+
+/** Every source file in `folder`, by its path from it, the `test` folders left out. */
 const sourceFilesIn = (folder: string): ReadonlyArray<string> =>
 	readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts') && !file.split(sep).includes('test'));
 
@@ -43,11 +47,27 @@ const readFromOf = (file: string): 'sources' | 'build' | 'elsewhere' => {
 /** The names the package exports again from `@tomatonapp/tomaton`, as they are. */
 const FROM_TOMATON = ['TomatonFailed', 'InvalidTomaton'] as const;
 
-/** The names of `session/` the package exports. */
+/** The names of `async/` the package exports. */
+const FROM_ASYNC = [
+	'asyncAgentActor',
+	'asyncSecond',
+	'asyncSessionStanding',
+	'asyncSessionStart',
+	'AsyncAgentActorService',
+	'AsyncSessionService',
+	'AGENT_QUESTION_INTERVAL_MILLISECONDS',
+	'SECOND_MILLISECONDS',
+	'TICK_MILLISECONDS',
+	'dueAgentsOf',
+	'VIEWER_REFUSALS',
+	'ViewerRefused',
+];
+
+/** The names of `shared/` and `sync/session/` the package exports. */
 const FROM_SESSION = ['independentSeedsOf', 'ActionSequencerRefused', 'ActorFailed', 'RecordRefused', 'Refused', 'rootSeedCountOf', 'Seeds', 'seedsOf', 'SeedsRefused', 'toJsonLines', 'AUDIENCE', 'readHasRevealedViews', 'REVEALED'];
 
 /** Has each agent actor the scene waits for choose its action and performs the scene once it is ready, through what the package exports alone, until the session is over or waits for an actor without an agent. */
-const proceedWithExports = ({ service, agentActorServices }: { readonly service: sessionService.SessionService; readonly agentActorServices: ReadonlyMap<number, sessionService.AgentActorService> }) =>
+const proceedWithExports = ({ service, agentActorServices }: { readonly service: sessionService.SyncSessionService; readonly agentActorServices: ReadonlyMap<number, sessionService.AgentActorService> }) =>
 	Effect.gen(function* () {
 		for (;;) {
 			const standing: sessionService.SceneStanding = yield* service.readSceneStanding();
@@ -69,7 +89,7 @@ const proceedWithExports = ({ service, agentActorServices }: { readonly service:
 	});
 
 describe('@tomatonapp/session-service', () => {
-	it('exports the tables, their making, what a call is refused for, the live session, the two services and what they refuse, and the names their interface mentions', () => {
+	it('exports the tables, their making, what a call is refused for, the live session, the services of each type of session and what they refuse, and the names their interface mentions', () => {
 		expect(Object.keys(sessionService).sort()).toEqual(
 			[
 				'sessionStanding',
@@ -90,8 +110,9 @@ describe('@tomatonapp/session-service', () => {
 				'AgentActorService',
 				'ACTION_REFUSALS',
 				'ActionRefused',
-				'SessionService',
+				'SyncSessionService',
 				...FROM_SESSION,
+				...FROM_ASYNC,
 				...FROM_TOMATON,
 			].sort(),
 		);
@@ -132,6 +153,17 @@ describe('@tomatonapp/session-service', () => {
 		expect([importingFromNode.length > 0, importingFromNode.filter((file) => !file.startsWith(`node${sep}`))]).toEqual([true, []]);
 	});
 
+	it.each([
+		{ folder: 'shared', others: ['sync', 'async'] },
+		{ folder: 'sync', others: ['async'] },
+		{ folder: 'async', others: ['sync'] },
+	])('has no file of `$folder/` that imports from $others, so that what a session of any type stands on knows none, and neither type knows the other', ({ folder, others }) => {
+		const folderOf = (name: string) => fileURLToPath(new URL(`../${name}`, import.meta.url));
+		const files = sourceFilesIn(folderOf(folder)).map((file) => join(folderOf(folder), file));
+		expect(files.length).toBeGreaterThan(5);
+		expect(files.filter((file) => relativeImportsOf(file).some((imported) => others.some((other) => imported.startsWith(`${folderOf(other)}${sep}`))))).toEqual([]);
+	});
+
 	it('proceeds a session with a person in a database through what it exports alone, so that whoever keeps one, a room on a server included, does it the same way', async () => {
 		const database = await Effect.runPromise(openSessionDatabase(IN_MEMORY));
 		const app = pickUp();
@@ -140,7 +172,7 @@ describe('@tomatonapp/session-service', () => {
 		const proceeded = Effect.gen(function* () {
 			const rootSeeds = Array.from({ length: sessionService.rootSeedCountOf(agents.length) }, (_, place) => place * 104729);
 			const seeds: sessionService.Seeds = yield* sessionService.independentSeedsOf({ actorCount: agents.length, rootSeeds });
-			const opened = yield* sessionService.SessionService.open({ database, app, actorCount: agents.length, seeds, listeners: [] });
+			const opened = yield* sessionService.SyncSessionService.open({ database, app, actorCount: agents.length, seeds, listeners: [] });
 			const started: sessionService.SceneReport = opened.sceneReport;
 			const agentActorServices = new Map<number, sessionService.AgentActorService>();
 			for (const [actorIndex, one] of agents.entries()) {

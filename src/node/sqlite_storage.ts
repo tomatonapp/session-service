@@ -7,7 +7,7 @@
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { Effect } from 'effect';
-import { type SessionDatabase, migrateSessionTables } from '../session_tables.ts';
+import { type SessionDatabase, migrateSessionTables } from '../shared/database/session_tables.ts';
 
 /** The path of a database kept in memory, for as long as it is held. */
 export const IN_MEMORY = ':memory:';
