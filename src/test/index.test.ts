@@ -172,13 +172,22 @@ describe('@tomatonapp/session-service', () => {
 		const proceeded = Effect.gen(function* () {
 			const rootSeeds = Array.from({ length: sessionService.rootSeedCountOf(agents.length) }, (_, place) => place * 104729);
 			const seeds: sessionService.Seeds = yield* sessionService.independentSeedsOf({ actorCount: agents.length, rootSeeds });
-			const opened = yield* sessionService.SyncSessionService.open({ database, app, actorCount: agents.length, seeds, listeners: [] });
+			const opened = yield* sessionService.SyncSessionService.open({ database, app, config: app.defaultConfig, actorCount: agents.length, seeds, listeners: [] });
 			const started: sessionService.SceneReport = opened.sceneReport;
 			const agentActorServices = new Map<number, sessionService.AgentActorService>();
 			for (const [actorIndex, one] of agents.entries()) {
 				if (one !== undefined) {
 					const seed = seeds.actorSeeds[actorIndex] ?? [];
-					agentActorServices.set(actorIndex, yield* sessionService.AgentActorService.open({ database, actorIndex, agent: one.agent, initialContext: one.initialContext, seed }));
+					agentActorServices.set(actorIndex, yield* sessionService.AgentActorService.open({
+						database,
+						actorIndex,
+						actorCount: agents.length,
+						agent: one.agent,
+						init: one.init,
+						initialContext: one.initialContext,
+						config: one.defaultConfig,
+						seed,
+					}));
 				}
 			}
 			const services = { service: opened.service, agentActorServices };

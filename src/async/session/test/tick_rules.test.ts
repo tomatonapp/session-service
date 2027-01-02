@@ -1,5 +1,5 @@
 /** The rules of a session that goes tick by tick, run: its start, an action checked, and a tick. */
-import { seedRandom } from '@tomatonapp/tomaton-app';
+import { type Config, seedRandom } from '@tomatonapp/tomaton-app';
 import type { TestApp } from '@tomatonapp/tomaton-app/test';
 import { describe, expect, it } from 'vitest';
 import { AUDIENCE, REVEALED } from '../../../shared/actors/actors.ts';
@@ -8,8 +8,8 @@ import { as, asyncSessionTomatonOf, type AsyncOpenedWith, changedDrift, drift, f
 import { applyTick, checkActionOfTick, makeAsyncSessionTomaton, prepareAsyncState, readViewsOfStart } from '../tick_rules.ts';
 
 /** The Effect that prepares the first state of a session of `app`. */
-const preparing = (openedWith: AsyncOpenedWith & { readonly app: TestApp }) =>
-	prepareAsyncState({ sessionTomaton: asyncSessionTomatonOf(openedWith), init: openedWith.app.init, initialContext: openedWith.app.initialContext, random: seedRandom([7]) });
+const preparing = ({ config, ...openedWith }: AsyncOpenedWith & { readonly app: TestApp; readonly config?: Config }) =>
+	prepareAsyncState({ sessionTomaton: asyncSessionTomatonOf(openedWith), init: openedWith.app.init, initialContext: openedWith.app.initialContext, config: config ?? openedWith.app.defaultConfig, random: seedRandom([7]) });
 
 /** The tomaton of a session of `app` between two actors, and its first state. */
 const startedOf = (app: TestApp = drift()) => ({ sessionTomaton: asyncSessionTomatonOf({ app, actorCount: 2 }), state: given(preparing({ app, actorCount: 2 })) });
@@ -23,6 +23,14 @@ describe('makeAsyncSessionTomaton', () => {
 describe('prepareAsyncState', () => {
 	it('gives init.json every actor and the length of the session', () => {
 		expect(given(preparing({ app: drift(), actorCount: 4, sessionMilliseconds: 12_000 })).context).toEqual({ position: 0, drawn: 0, scores: [0, 0, 0, 0], order: [], untilOver: 12_000 });
+	});
+
+	it('gives init.json the config', () => {
+		const app = changedDrift(({ init }) => {
+			Object.assign(init.$defs.Config, { properties: { position: { type: 'integer', minimum: 0, maximum: 9 } }, required: ['position'] });
+			init.states.start.assigns.push({ path: as('ctx.position', 'ctx'), value: as('config.position', 'config') });
+		});
+		expect(given(preparing({ app, config: { position: 7 } })).context.position).toBe(7);
 	});
 
 	it('says that a failure is in init.json', () => {

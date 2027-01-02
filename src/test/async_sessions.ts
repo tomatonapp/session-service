@@ -3,7 +3,7 @@
  * itself at each tick, and sessions of it, in memory and in a database in
  * memory.
  */
-import type { Draft, TestApp } from '@tomatonapp/tomaton-app/test';
+import { type Draft, nothingToChoose, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { AsyncAgentActorService } from '../async/async_agent_actor_service.ts';
 import { AsyncSessionService } from '../async/async_session_service.ts';
 import { type AgentPace, dueAgentsOf } from '../async/session/agent_pace.ts';
@@ -58,15 +58,17 @@ const main = {
 };
 
 const init = {
-	$defs: { View },
+	$defs: { Config: objectOf({}), View },
 	context: CONTEXT,
-	input: objectOf({ actors: listOf(INT), sessionMilliseconds: INT }),
+	input: objectOf({ actors: listOf(INT), sessionMilliseconds: INT, config: refTo('Config') }),
 	states: { start: { assigns: [assign({ field: 'scores', value: as('actors.map(a, 0)', 'actors') }), assign({ field: 'untilOver', value: as('sessionMilliseconds', 'sessionMilliseconds') })], next: TO_FINAL } },
 };
 
+const AGENT_CONTEXT = objectOf({ askedCount: INT, step: INT });
+
 const agent = {
 	$defs: { View, Action },
-	context: objectOf({ askedCount: INT, step: INT }),
+	context: AGENT_CONTEXT,
 	input: objectOf({ actors: listOf(INT), actorIndex: INT, view: refTo('View') }),
 	states: { start: { assigns: [assign({ field: 'askedCount', value: as('ctx.askedCount + 1', 'ctx') }), assign({ field: 'step', value: as('random(0, 3)', 'random') })], next: TO_FINAL } },
 	extractors: { action: { ...as('Action(ctx.step, string(view.place) + "/" + string(view.score))', 'Action', 'ctx', 'view'), returns: refTo('Action') } },
@@ -78,10 +80,19 @@ const agent = {
  * score. An actor's view has the tens of the position and their own score, the
  * audience's the tens alone, and the revealed one the position itself and what
  * was drawn at the tick. It is over early once a score is 100. Its agent
- * draws a step from 0 to 3, and notes the view it chose from.
+ * draws a step from 0 to 3, and notes the view it chose from. It has nothing
+ * to choose.
  */
 export const drift = (): TestApp =>
-	structuredClone({ title: 'Drift', main, init, initialContext: { position: 0, drawn: 0, scores: [], order: [], untilOver: 0 }, agents: [{ name: 'Steps', agent, initialContext: { askedCount: 0, step: 0 } }] });
+	structuredClone({
+		title: 'Drift',
+		main,
+		init,
+		initialContext: { position: 0, drawn: 0, scores: [], order: [], untilOver: 0 },
+		defaultConfig: {},
+		configNames: {},
+		agents: [{ name: 'Steps', agent, initialContext: { askedCount: 0, step: 0 }, ...nothingToChoose(AGENT_CONTEXT) }],
+	});
 
 /** Drift after `change`. */
 export const changedDrift = (change: (app: Draft) => void): TestApp => changed({ app: drift(), change });
@@ -125,12 +136,12 @@ export const asyncSessionTomatonOf = ({ app = drift(), actorCount = 3, sessionMi
 export const openingTicks = (openedWith: AsyncOpenedWith = {}) => {
 	const { app = drift(), actorCount = 3, seed = 5 } = openedWith;
 	const { sessionSeed, orderSeed } = seedsOf({ seed, actorCount });
-	return TickSequencer.open({ sessionTomaton: asyncSessionTomatonOf(openedWith), init: app.init, initialContext: app.initialContext, seed: sessionSeed, orderSeed });
+	return TickSequencer.open({ sessionTomaton: asyncSessionTomatonOf(openedWith), init: app.init, initialContext: app.initialContext, config: app.defaultConfig, seed: sessionSeed, orderSeed });
 };
 
 /** The Effect that opens a session in `database`. */
 export const openingIn = ({ database, app = drift(), actorCount = 3, seed = 5, sessionMilliseconds = 10_000 }: AsyncOpenedWith & { readonly database: SessionDatabase }) =>
-	AsyncSessionService.open({ database, app, actorCount, seeds: seedsOf({ seed, actorCount }), sessionMilliseconds });
+	AsyncSessionService.open({ database, app, config: app.defaultConfig, actorCount, seeds: seedsOf({ seed, actorCount }), sessionMilliseconds });
 
 /** A session opened in a database in memory: the database, the service and the report of the start. */
 export const startedAsyncSession = async (openedWith: AsyncOpenedWith = {}) => {
@@ -154,7 +165,7 @@ export const performTicks = ({ ticking, count, sentAt = () => [] }: { readonly t
 export const proceedAmongAgents = async (openedWith: AsyncOpenedWith & { readonly actorCount: number }): Promise<ReadonlyArray<TickReport>> => {
 	const { database, service, tickReport } = await startedAsyncSession(openedWith);
 	const { actorSeeds } = given(service.readSeeds());
-	const agentActors = actorSeeds.map((seed, actorIndex) => given(AsyncAgentActorService.open({ database, actorIndex, ...agentOfApp({ app: openedWith.app ?? drift(), agentNumber: 0 }), seed })));
+	const agentActors = actorSeeds.map((seed, actorIndex) => given(AsyncAgentActorService.open({ database, actorIndex, actorCount: openedWith.actorCount, ...agentOfApp({ app: openedWith.app ?? drift(), agentNumber: 0 }), seed })));
 	let agentPaces: ReadonlyArray<AgentPace> = agentActors.map((_, actorIndex) => ({ actorIndex, isAnswerOut: false, isFrozen: false }));
 	const tickReports = [tickReport];
 	const askAgent = (actorIndex: number): TomatonAction => {

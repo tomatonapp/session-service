@@ -74,5 +74,6 @@ export type { SecondLine } from './async/session/session_seconds.ts';
 export type { TickReport } from './async/session/tick_sequencer.ts';
 export { VIEWER_REFUSALS, ViewerRefused, type ViewerView } from './async/session/viewers.ts';
 
-// The names of `@tomatonapp/tomaton` that the interface above mentions, as they are, so that whoever keeps a session needs no other package to spell them.
+// The names of the other packages that the interface above mentions, as they are, so that whoever keeps a session needs no other package to spell them.
 export { InvalidTomaton, TomatonFailed } from '@tomatonapp/tomaton';
+export type { Config } from '@tomatonapp/tomaton-app';

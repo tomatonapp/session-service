@@ -9,6 +9,7 @@
  * no file of an app: those it is given were validated before. Its Effects run
  * synchronously, as those of `async/session/` do.
  */
+import type { Config } from '@tomatonapp/tomaton-app';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { Effect } from 'effect';
 import type { ActorAction } from '../shared/actors/actors.ts';
@@ -22,10 +23,11 @@ import type { SecondLine } from './session/session_seconds.ts';
 import { makeAsyncSessionTomaton } from './session/tick_rules.ts';
 import { StoredTickSequencer, TickSequencer } from './session/tick_sequencer.ts';
 
-/** What an async session is opened with: the database, the app, the number of actors and the session's length, both of which the caller holds to what the app's manifest takes, and every seed. */
+/** What an async session is opened with: the database, the app, what was chosen for the session, which the caller validated against the app's `Config`, the number of actors and the session's length, both of which the caller holds to what the app's manifest takes, and every seed. */
 export interface AsyncSessionOpenedWith {
 	readonly database: SessionDatabase;
 	readonly app: SessionApp;
+	readonly config: Config;
 	readonly actorCount: number;
 	readonly seeds: Seeds;
 	readonly sessionMilliseconds: number;
@@ -96,21 +98,21 @@ export class AsyncSessionService {
 	}
 
 	/**
-	 * Opens an async session of `app` among `actorCount` actors in `database`,
-	 * whose tables are made, and writes how it was started and where it stands,
+	 * Opens an async session of `app`, prepared with `config`, among
+	 * `actorCount` actors in `database`, whose tables are made, and writes how it was started and where it stands,
 	 * at 0 ms. Gives the service and the report of the start, with every
 	 * viewer's view. Refused in a database that has an async session; writes
 	 * nothing when the session cannot be opened, as when the rules fail at its
 	 * start.
 	 */
-	static open({ database, app: { main, init, initialContext }, actorCount, seeds, sessionMilliseconds }: AsyncSessionOpenedWith) {
+	static open({ database, app: { main, init, initialContext }, config, actorCount, seeds, sessionMilliseconds }: AsyncSessionOpenedWith) {
 		return Effect.gen(function* () {
 			if (yield* AsyncSessionService.canResume(database)) {
 				return yield* refuse({ reason: 'has_session', message: 'an async session was started here already' });
 			}
 			yield* checkSeeds({ seeds, actorCount });
 			const sessionTomaton = yield* makeAsyncSessionTomaton({ main, actorCount, sessionMilliseconds });
-			const { sequencer, tickReport } = yield* TickSequencer.open({ sessionTomaton, init, initialContext, seed: seeds.sessionSeed, orderSeed: seeds.orderSeed });
+			const { sequencer, tickReport } = yield* TickSequencer.open({ sessionTomaton, init, initialContext, config, seed: seeds.sessionSeed, orderSeed: seeds.orderSeed });
 			const writes = Effect.sync(() => {
 				database.insert(asyncSessionStart).values({ id: 1, main, actorCount, seeds, sessionMilliseconds }).run();
 				writeStanding({ database, sequencer });

@@ -9,7 +9,7 @@
  * empty one.
  */
 import { type CelObject, type CelObjectSchema, type CelValue, extractEffect, type InvalidTomaton, TomatonFailed } from '@tomatonapp/tomaton';
-import type { RandomState } from '@tomatonapp/tomaton-app';
+import type { Config, RandomState } from '@tomatonapp/tomaton-app';
 import { Effect } from 'effect';
 import { ACTION_TOO_LARGE, isActionTooLarge } from '../actors/action_size.ts';
 import { type ActorAction, actorIndicesOf, type TomatonAction } from '../actors/actors.ts';
@@ -66,11 +66,17 @@ export const makeSessionTomaton = ({ main, actorCount }: { readonly main: unknow
 		return { main: seeded, actorCount, emptyAction };
 	});
 
-/** The state a session of `actorCount` actors starts from: `initialContext` as `init`, the JSON of `init.json`, prepares it, drawing from `random`. */
-export const prepareState = Effect.fnUntraced(function* ({ init, initialContext, actorCount, random }: { readonly init: unknown; readonly initialContext: unknown; readonly actorCount: number; readonly random: RandomState }) {
+/** The state a session of `actorCount` actors starts from: `initialContext` as `init`, the JSON of `init.json`, prepares it with `config`, drawing from `random`. */
+export const prepareState = Effect.fnUntraced(function* ({ init, initialContext, config, actorCount, random }: {
+	readonly init: unknown;
+	readonly initialContext: unknown;
+	readonly config: Config;
+	readonly actorCount: number;
+	readonly random: RandomState;
+}) {
 	const seeded = yield* makeSeededTomaton(init);
 	const state: TomatonState = { context: initialContext as CelObject, random };
-	return yield* proceedSeeded({ seeded, state, input: { actors: actorIndicesOf(actorCount) }, maxContextBytes: MAX_SESSION_CONTEXT_BYTES }).pipe(Effect.mapError(inFile('init')));
+	return yield* proceedSeeded({ seeded, state, input: { actors: actorIndicesOf(actorCount), config }, maxContextBytes: MAX_SESSION_CONTEXT_BYTES }).pipe(Effect.mapError(inFile('init')));
 });
 
 /** The whole input of a session's tomaton: about nobody, and with the empty action, but for what `about` gives. An action given as `undefined` stays so, and is not of its type. `sync/session/active_actors.ts` extracts with it too. */

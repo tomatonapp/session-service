@@ -10,7 +10,8 @@ import { MAX_FAILURE_MESSAGE_LENGTH } from './limits.ts';
  * - `tomaton`: the rules of the app failed, or what they gave cannot be gone on
  *   with, at `path`, which begins with `main.` or `init.`, the file it is in; on
  *   `actorAction` when they failed on an action, which is in no `scene`.
- * - `actor`: an agent did not choose its action, at `path` in the agent's JSON.
+ * - `actor`: an agent did not choose its action, at `path` in the JSON of its
+ *   `agent.json`, or in that of its `init.json`, when it begins with `init.`.
  * - `scene_limit`: `sceneLimit` scenes were performed, and the session was not
  *   over.
  */

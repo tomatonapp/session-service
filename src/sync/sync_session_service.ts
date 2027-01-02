@@ -12,6 +12,7 @@
  * file of an app: those it is given were validated before. Its Effects run
  * synchronously, as those of `sync/session/` do.
  */
+import type { Config } from '@tomatonapp/tomaton-app';
 import { asc, count, eq } from 'drizzle-orm';
 import { Effect, Schema } from 'effect';
 import { type LiveSession, liveSessionOf } from './live_session.ts';
@@ -71,10 +72,11 @@ export interface SceneStanding {
 	readonly actorsYetToSubmit: ReadonlyArray<number>;
 }
 
-/** What a session is opened with: the database, the app, the number of actors, which the caller holds to what the app's manifest takes, every seed, and who is told of the start. */
+/** What a session is opened with: the database, the app, what was chosen for the session, which the caller validated against the app's `Config`, the number of actors, which the caller holds to what the app's manifest takes, every seed, and who is told of the start. */
 export interface SessionOpenedWith {
 	readonly database: SessionDatabase;
 	readonly app: SessionApp;
+	readonly config: Config;
 	readonly actorCount: number;
 	readonly seeds: Seeds;
 	readonly listeners: ReadonlyArray<number>;
@@ -200,13 +202,14 @@ export class SyncSessionService {
 	}
 
 	/**
-	 * Opens a session of `app` among `actorCount` actors in `database`, whose
-	 * tables are made, and writes every table of the session. Gives the service
+	 * Opens a session of `app`, prepared with `config`, among `actorCount`
+	 * actors in `database`, whose tables are made, and writes every table of
+	 * the session. Gives the service
 	 * and the scene report of the start. Refused in a database that has a
 	 * session; writes nothing when the session cannot be opened, as when the
 	 * rules fail at its start.
 	 */
-	static open({ database, app, actorCount, seeds, listeners }: SessionOpenedWith) {
+	static open({ database, app, config, actorCount, seeds, listeners }: SessionOpenedWith) {
 		return Effect.gen(function* () {
 			if ((yield* readStartRow(database)) !== undefined) {
 				return yield* refuse({ reason: 'has_session', message: 'a session was started here already' });
@@ -215,7 +218,7 @@ export class SyncSessionService {
 			yield* checkListeners({ listeners, actorCount });
 			const { main, init, initialContext } = app;
 			const sessionTomaton = yield* makeSessionTomaton({ main, actorCount });
-			const sequencer = yield* ActionSequencer.open({ sessionTomaton, init, initialContext, seed: seeds.sessionSeed, orderSeed: seeds.orderSeed });
+			const sequencer = yield* ActionSequencer.open({ sessionTomaton, init, initialContext, config, seed: seeds.sessionSeed, orderSeed: seeds.orderSeed });
 			const sceneReport = yield* sceneReportOf({ sequencer, listeners });
 			database.insert(sessionStart).values({ id: 1, main, actorCount, seeds }).run();
 			writeStanding({ database, sequencer });

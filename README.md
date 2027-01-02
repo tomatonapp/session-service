@@ -57,26 +57,27 @@ These are a sync session's; an async session's are apart from them, in [its own 
 - The session's four: `session_start` (one row, written once: `main.json`, the number of actors, the seeds), `session_standing` (one row: the scene, whether it is over or failed, who is active, the context, and the random states of the session and of the order), `submitted_action` (one row for each actor who submitted for the scene, emptied when the scene is performed) and `record_line` (the record, a row a line).
 - `agent_actor`: one row for each agent actor, by its actor index.
 - To the session's tables an actor is an index. Which actors have an agent is the keeper's to know.
-- `init.json` and the initial context are used once, when the session is opened, and not kept.
+- `init.json`, the initial context and the config are used once, when the session is opened, and not kept: what `init.json` made of them is in the context, which is. So it is with an agent's three, when its agent actor is opened.
 
 ## The calls
 
 These are a sync session's.
 
-- `SyncSessionService.open({ database, app: { main, init, initialContext }, actorCount, seeds, listeners })` opens a session in a database that has none; `SyncSessionService.resume(database)` gives the service of the session a database holds. A keeper holds the service it resumed for as long as it runs, since resuming makes the tomaton again.
+- `SyncSessionService.open({ database, app: { main, init, initialContext }, config, actorCount, seeds, listeners })` opens a session in a database that has none, prepared with `config`, what was chosen for it, `{}` for an app with nothing to choose; `SyncSessionService.resume(database)` gives the service of the session a database holds. A keeper holds the service it resumed for as long as it runs, since resuming makes the tomaton again.
 - `submit` writes a person's action for the scene and applies nothing; `submitAgentAction` does so with an agent's. `performScene` performs the scene, applying the actions submitted. `endSessionInFailure` ends the session in failure.
 - `open`, `performScene` and `endSessionInFailure` give a **scene report** (`SceneReport`): the lines recorded, the live session of each listener, the scene the session is then at, the state of each actor yet to submit, and whether the session is over or failed.
-- `AgentActorService.open({ database, actorIndex, agent, initialContext, seed })` opens an agent actor, and `chooseAction` chooses its action for a scene. What it gives is an `ActorAction`, which `submitAgentAction` takes.
+- `AgentActorService.open({ database, actorIndex, actorCount, agent, init, initialContext, config, seed })` opens an agent actor from the JSON of its agent's `agent.json`, `init.json` and `initial-context.json`, with `config`, what was chosen for that actor, and `chooseAction` chooses its action for a scene. What it gives is an `ActorAction`, which `submitAgentAction` takes.
 
 ## How a session proceeds
 
-- **The start**: `init` proceeds the initial context, and the first views are extracted. A failure in it is a failure of `open`, which writes nothing, since there is no session yet to end in it.
+- **The start**: `init` proceeds the initial context, given every actor and the config, and the first views are extracted. A failure in it is a failure of `open`, which writes nothing, since there is no session yet to end in it.
+- **The start of an agent actor**: its agent's `init.json` proceeds its initial context once, when `AgentActorService.open` is called, given every actor, its own index and its own config, and drawing from its own random state. What it leaves, the context and the random state, is what its first question begins at. A failure in it is an `ActorFailed` of `open`, which writes nothing, and its keeper does with it as with one of `chooseAction`. Two actors of one agent may have different configs.
 - **A scene**: the actions are put in actor order and shuffled from the session's `orderSeed`, so who submitted first does not matter. For each, `main` proceeds, and `views`, `audienceViews` and `revealedViews` are extracted with the very input it was proceeded with. They are recorded as the app pushed them, one equal to the one before it too, since the app says what is a step.
 - **After the scene**, and only then: who is active, whether the session is over, and its result. So nobody is shown the session in the middle of a scene.
 - **Scenes are counted from 1.** Scene 0 is the start. Once the session is over, `scene` is one more than the scenes performed.
 - **`info` is extracted only for whoever is given it**: each active actor, and each listener who is an actor.
 - **Where an input is about nobody**, its `actorIndex` is -1, and where there is no action, it is an empty one: `false`, `""`, or the first text of an `enum` that a `maxLength` allows, an empty list, and 0, or the number nearest to it that the type's limits allow (`any_value.ts`). A `description` in a type changes nothing.
-- **One random state for the session**, one for the order of the actions, and one for each agent actor. The session's is set before each call of the tomaton and kept only after one that succeeded. The same seeds and actions give the same record, and a session resumed between every two calls gives the record of one that was not.
+- **One random state for the session**, one for the order of the actions, and one for each agent actor. The session's is set before each call of the tomaton and kept only after one that succeeded. The same configs, seeds and actions give the same record, and a session resumed between every two calls gives the record of one that was not.
 
 ## What is refused, and what ends a session
 
@@ -92,7 +93,7 @@ This is of a sync session; the limits below that name no scene and no view hold 
 - `activeActors` is empty while the session is not over, names someone who is no actor, or names one twice;
 - `result` has not one score for each actor.
 
-Its `path` begins with `main.` or `init.`, the file it is in. A message is recorded up to 2,000 characters.
+Its `path` begins with `main.` or `init.`, the file it is in, and that of an `actor` with `init.` where it is in the agent's `init.json`, and with no file's name where it is in its `agent.json`. A message is recorded up to 2,000 characters.
 
 **The limits** (`src/shared/rules/limits.ts`, and `src/sync/session/sync_limits.ts` for a scene's line of the record and the scenes of a session), each of which ends the session when it is reached:
 
@@ -109,11 +110,11 @@ Its `path` begins with `main.` or `init.`, the file it is in. A message is recor
 
 A session of an app of type `async` has no scene and nobody is active. Each tick is 30 ms of the session's own time: `main.json` is run once with the actions submitted since the tick before, also when there are none, and everyone's view is read. `AsyncSessionService` is the object that holds such a session between calls, so its keeper holds it for as long as the session goes on.
 
-**It reads no clock and sets no timer.** The keeper calls `performTick` every 30 ms, or as fast as it likes where no clock is wanted. The session's time is counted from its ticks, so the same seeds and actions give the same session, however late a tick was.
+**It reads no clock and sets no timer.** The keeper calls `performTick` every 30 ms, or as fast as it likes where no clock is wanted. The session's time is counted from its ticks, so the same configs, seeds and actions give the same session, however late a tick was.
 
 ### Its calls
 
-- `AsyncSessionService.open({ database, app: { main, init, initialContext }, actorCount, seeds, sessionMilliseconds })` opens a session and gives `{ service, tickReport }`, the report of the start, at 0 ms, with every viewer's view. `AsyncSessionService.resume(database)` gives the service of the session as it was last saved, and `canResume(database)` says whether there is one.
+- `AsyncSessionService.open({ database, app: { main, init, initialContext }, config, actorCount, seeds, sessionMilliseconds })` opens a session, prepared with `config`, and gives `{ service, tickReport }`, the report of the start, at 0 ms, with every viewer's view. `AsyncSessionService.resume(database)` gives the service of the session as it was last saved, and `canResume(database)` says whether there is one.
 - `submit({ actorIndex, action })` sets an actor's action for the next tick, in place of one they submitted since the last. It checks the action and runs no rules. An agent's is submitted with it too.
 - `performTick()` performs a tick, and `endSessionInFailure(failure)` ends the session, as when a tick took longer than its keeper allows. Both give a **tick report** (`TickReport`): the session's time, the view of each actor and of the audience who is shown another one than before, and whether the session is over, with its `result`, or `failed` with the time it stopped at.
 - `readCurrentView(viewer)` gives what someone who joins is shown, `readSeconds({ viewer, from, count })` a viewer's kept seconds, `readStanding()` the session's time, its length, whether it is over and its result, `readFailure()` why it failed, for the keeper's log alone, and `readSeeds()` its seeds.
@@ -122,7 +123,7 @@ A viewer is an actor's index, `AUDIENCE` or, once the session is over, `REVEALED
 
 ### How it proceeds
 
-- **The input of a tick** is `actors`, `actions` (each `{ actorIndex, action }`, at most one of each actor, in an order drawn from the `orderSeed`), `elapsedMilliseconds` and `sessionMilliseconds`; that of `init.json` is `actors` and `sessionMilliseconds`. The extractors are given the input of the tick they are read after.
+- **The input of a tick** is `actors`, `actions` (each `{ actorIndex, action }`, at most one of each actor, in an order drawn from the `orderSeed`), `elapsedMilliseconds` and `sessionMilliseconds`; that of `init.json` is `actors`, `sessionMilliseconds` and `config`. The extractors are given the input of the tick they are read after.
 - **It is over** when `isOver` says so, or at the first tick whose `elapsedMilliseconds` is at least `sessionMilliseconds`, which is no failure. `isOver` is read after each tick, and not at the start.
 - **When the rules fail** in a tick, or give what cannot be gone on with, the session is over in failure at that tick's time, and nothing else of the tick is kept.
 - **What one viewer is shown in one second takes at most 150,000 bytes** (`MAX_SECOND_BYTES`), as JSON, as its row holds it: each actor, the audience and the revealed view, each by itself. A tick that would take a viewer past it fails as one whose rules fail does, at the extractor that gave the view, so no larger row is ever written, and a start past it opens no session. The bytes are counted as the lines are added. The reason is the end of a session: whoever keeps it for good reads one viewer's whole session into memory at a time, and a Durable Object has 128 MB. One view has no limit of its own, so a large one now and then is allowed, and one that did not change adds no line.
@@ -138,12 +139,13 @@ A viewer is an actor's index, `AUDIENCE` or, once the session is over, `REVEALED
 
 ### Its agents
 
-- `AsyncAgentActorService.open` and `resume` are as a sync agent's. `chooseAction({ actorCount, view })` gives the action the agent chooses from the view its actor was last shown, and keeps what the agent left in memory; `save()` writes it, which its keeper calls once a second. An agent asked again chooses again.
+- `AsyncAgentActorService.open` and `resume` are as a sync agent's, and `open` runs the agent's `init.json` in the same way. `chooseAction({ actorCount, view })` gives the action the agent chooses from the view its actor was last shown, and keeps what the agent left in memory; `save()` writes it, which its keeper calls once a second. An agent asked again chooses again.
 - **An agent is asked no sooner than 250 ms of the session's time after it was last asked**, about as often as a quick person acts. `dueAgentsOf({ agentPaces, elapsedMilliseconds })` says who is to be asked at a tick: whoever was never asked or not since then, whose answer is not still out, and who is not frozen. The keeper holds that of each agent (`AgentPace`), and asks them.
 - An agent whose rules fail (`ActorFailed`) does not end the session by itself: what becomes of it is its keeper's, which may freeze it, so that its actor stands still.
 
 ## What holds here
 
+- **A config is taken as it is given**: whoever lets someone choose one validates it, with `validateConfig` of `@tomatonapp/tomaton-app`, against the `Config` of the same `init.json`. One that does not fit fails as an input that is not of its type.
 - **The caller runs each call of a sync session in one transaction**: `inTransaction({ database, effect })`, handed the call as an Effect not run yet, with the caller's own writes beside it. The services hold nothing that changes, so a transaction rolled back leaves nothing in memory ahead of the database.
 - **An async session's service makes its own transactions**, since it is the one that holds what changes. It is ahead of its database by up to a second, and a transaction around its calls would, rolled back, put nothing in memory back.
 - **A tick may be stopped before it is done**, by a keeper that holds it to a time: the session is then as it was before the tick, but for the actions submitted for it, which are gone, and `endSessionInFailure` ends it there.

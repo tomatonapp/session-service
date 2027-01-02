@@ -1,6 +1,6 @@
 /** The rules of a session, run: its start, an action, the result, and what one actor is given. */
-import { seedRandom } from '@tomatonapp/tomaton-app';
-import { type Draft, guess, ownNumber, PASS, pickUp, take, type TestApp } from '@tomatonapp/tomaton-app/test';
+import { type Config, seedRandom } from '@tomatonapp/tomaton-app';
+import { allAtOnce, type Draft, guess, ownNumber, PASS, pickUp, take, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { describe, expect, it } from 'vitest';
 import { MAX_ACTION_BYTES, MAX_SESSION_CONTEXT_BYTES } from '../limits.ts';
 import type { TomatonState } from '../../tomaton/seeded_tomaton.ts';
@@ -8,7 +8,8 @@ import { applyAction, checkAction, makeSessionTomaton, prepareState, readInfo, r
 import { as, changed, changedPickUp, drawsWhoIsNext, failsOnThree, failureOf, given, pickUpExtracting, sessionTomatonOf } from '../../../test/sessions.ts';
 
 /** The Effect that prepares the first state of a session of `app`. */
-const preparing = ({ app, actorCount = 3 }: { readonly app: TestApp; readonly actorCount?: number }) => prepareState({ init: app.init, initialContext: app.initialContext, actorCount, random: seedRandom([7]) });
+const preparing = ({ app, config = app.defaultConfig, actorCount = 3 }: { readonly app: TestApp; readonly config?: Config; readonly actorCount?: number }) =>
+	prepareState({ init: app.init, initialContext: app.initialContext, config, actorCount, random: seedRandom([7]) });
 
 /** The tomaton of a session of `app`, and its first state. */
 const startedOf = ({ app = pickUp(), actorCount = 3 }: { readonly app?: TestApp; readonly actorCount?: number } = {}) => ({ sessionTomaton: sessionTomatonOf({ app, actorCount }), state: given(preparing({ app, actorCount })) });
@@ -40,6 +41,11 @@ describe('prepareState', () => {
 		expect(state.context).toMatchObject({ hands: [[], [], []], scores: [0, 0, 0] });
 		expect(state.random).not.toEqual(seedRandom([7]));
 		expect(startedOf().state).toEqual(state);
+	});
+
+	it('gives init the config', () => {
+		const config = { sceneCount: 2, startingScore: 'own-index', isAnyNumberAdded: true };
+		expect(given(preparing({ app: allAtOnce(), config })).context).toMatchObject({ sceneCount: 2, scores: [0, 1, 2], isAnyNumberAdded: true });
 	});
 
 	it('says that a failure is in init.json', () => {

@@ -9,7 +9,7 @@ import { checkActiveActors, readWhoIsActive } from '../active_actors.ts';
 /** The tomaton of a session of `app` among three actors, and its first state. */
 const startedOf = ({ app = pickUp() }: { readonly app?: TestApp } = {}) => ({
 	sessionTomaton: sessionTomatonOf({ app, actorCount: 3 }),
-	state: given(prepareState({ init: app.init, initialContext: app.initialContext, actorCount: 3, random: seedRandom([7]) })),
+	state: given(prepareState({ init: app.init, initialContext: app.initialContext, config: app.defaultConfig, actorCount: 3, random: seedRandom([7]) })),
 });
 
 describe('checkActiveActors', () => {

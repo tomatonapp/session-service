@@ -4,7 +4,7 @@
  * function is handed it, and one that changes it gives the state after.
  */
 import type { CelObject, CelValue, InvalidTomaton, TomatonFailed } from '@tomatonapp/tomaton';
-import type { RandomState } from '@tomatonapp/tomaton-app';
+import type { Config, RandomState } from '@tomatonapp/tomaton-app';
 import { Effect } from 'effect';
 import { type ActorAction, actorIndicesOf, AUDIENCE, REVEALED } from '../../shared/actors/actors.ts';
 import { checkOneForEachActor, checkResult } from '../../shared/rules/extracted_checks.ts';
@@ -44,11 +44,15 @@ const inputOfTick = ({ sessionTomaton: { actorCount, sessionMilliseconds }, acti
 	sessionMilliseconds,
 });
 
-/** The state an async session starts from: the app's initial context as its `init.json` prepares it, drawing from `random`. */
-export const prepareAsyncState = Effect.fnUntraced(function* ({ sessionTomaton: { actorCount, sessionMilliseconds }, init, initialContext, random }: Omit<SessionApp, 'main'> & { readonly sessionTomaton: AsyncSessionTomaton; readonly random: RandomState }) {
+/** The state an async session starts from: the app's initial context as its `init.json` prepares it with `config`, drawing from `random`. */
+export const prepareAsyncState = Effect.fnUntraced(function* ({ sessionTomaton: { actorCount, sessionMilliseconds }, init, initialContext, config, random }: Omit<SessionApp, 'main'> & {
+	readonly sessionTomaton: AsyncSessionTomaton;
+	readonly config: Config;
+	readonly random: RandomState;
+}) {
 	const seeded = yield* makeSeededTomaton(init);
 	const state: TomatonState = { context: initialContext as CelObject, random };
-	const input: CelObject = { actors: actorIndicesOf(actorCount), sessionMilliseconds };
+	const input: CelObject = { actors: actorIndicesOf(actorCount), sessionMilliseconds, config };
 	return yield* proceedSeeded({ seeded, state, input, maxContextBytes: MAX_SESSION_CONTEXT_BYTES }).pipe(Effect.mapError(inFile('init')));
 });
 

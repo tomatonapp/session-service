@@ -5,6 +5,7 @@
  * an action is one of it is found where it is submitted.
  */
 import type { CelValue } from '@tomatonapp/tomaton';
+import type { Config } from '@tomatonapp/tomaton-app';
 import { eq } from 'drizzle-orm';
 import { Effect } from 'effect';
 import type { TomatonAction } from '../shared/actors/actors.ts';
@@ -30,30 +31,38 @@ export class AsyncAgentActorService {
 	}
 
 	/**
-	 * Opens the agent actor of `actorIndex` in `database`: keeps `agent`, the
-	 * JSON of an `agent.json`, with what an agent actor of `seed` starts from,
-	 * which is `initialContext`, its `initial-context.json`. Refused for an actor
-	 * that has one there; fails with `InvalidTomaton` for an agent no tomaton can
-	 * be made of, writing nothing. The JSON is trusted, and not validated.
+	 * Opens the agent actor of `actorIndex` in `database`: runs
+	 * `init`, the JSON of its agent's `init.json`, once on `initialContext`, its
+	 * `initial-context.json`, with `config` and drawing from `seed`, and keeps
+	 * what it left with `agent`, the JSON of its `agent.json`. Refused for an
+	 * actor that has one there; fails with `ActorFailed` when `init` does, and
+	 * with `InvalidTomaton` for JSON no tomaton can be made of, writing nothing.
+	 * The JSON and the config are trusted, and not validated.
 	 */
 	static open({
 		database,
 		actorIndex,
+		actorCount,
 		agent,
+		init,
 		initialContext,
+		config,
 		seed,
 	}: {
 		readonly database: SessionDatabase;
 		readonly actorIndex: number;
+		readonly actorCount: number;
 		readonly agent: unknown;
+		readonly init: unknown;
 		readonly initialContext: unknown;
+		readonly config: Config;
 		readonly seed: ReadonlyArray<number>;
 	}) {
 		return Effect.gen(function* () {
 			if ((yield* readAgentActorRow({ database, actorIndex })) !== undefined) {
 				return yield* refuse({ reason: 'has_agent_actor', message: `an agent actor of actor ${actorIndex} was opened here already` });
 			}
-			const actor = AgentActor.open({ agent: yield* makeSeededTomaton(agent), initialContext, seed });
+			const actor = yield* AgentActor.open({ agent: yield* makeSeededTomaton(agent), init: yield* makeSeededTomaton(init), initialContext, config, actorIndex, actorCount, seed });
 			database
 				.insert(asyncAgentActor)
 				.values({ actorIndex, agent, ...actor.stored })

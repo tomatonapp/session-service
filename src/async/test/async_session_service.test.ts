@@ -32,7 +32,7 @@ describe('AsyncSessionService.open', () => {
 	it('is refused where a session was started, and for seeds without one for each actor', async () => {
 		const { database } = await startedAsyncSession();
 		expect(failureOf(openingIn({ database }))).toMatchObject({ _tag: 'ServiceRefused', reason: 'has_session' });
-		const opening = AsyncSessionService.open({ database: await emptyDatabase(), app: drift(), actorCount: 3, seeds: seedsOf({ seed: 5, actorCount: 2 }), sessionMilliseconds: 10_000 });
+		const opening = AsyncSessionService.open({ database: await emptyDatabase(), app: drift(), config: {}, actorCount: 3, seeds: seedsOf({ seed: 5, actorCount: 2 }), sessionMilliseconds: 10_000 });
 		expect(failureOf(opening)).toMatchObject({ _tag: 'ServiceRefused', reason: 'seeds_do_not_match' });
 	});
 

@@ -13,7 +13,7 @@ const QUESTION = { actorCount: 2, view: VIEW };
 /** The agent of `app` opened as actor 1 in a database of its own. */
 const openedAgent = async (app: TestApp = drift()) => {
 	const database = await emptyDatabase();
-	return { database, service: given(AsyncAgentActorService.open({ database, actorIndex: 1, ...agentOfApp({ app, agentNumber: 0 }), seed: [3, 0, 0, 0] })), rows: () => database.select().from(asyncAgentActor).all() };
+	return { database, service: given(AsyncAgentActorService.open({ database, actorIndex: 1, actorCount: 2, ...agentOfApp({ app, agentNumber: 0 }), seed: [3, 0, 0, 0] })), rows: () => database.select().from(asyncAgentActor).all() };
 };
 
 /** What an agent actor chooses when it is asked `count` times. */
@@ -28,10 +28,30 @@ describe('AsyncAgentActorService.open', () => {
 
 	it('is refused for an actor that has one, and fails for an agent no tomaton can be made of, writing nothing', async () => {
 		const { database, rows } = await openedAgent();
-		const { agent, initialContext } = agentOfApp({ app: drift(), agentNumber: 0 });
-		expect(failureOf(AsyncAgentActorService.open({ database, actorIndex: 1, agent, initialContext, seed: [] }))).toMatchObject({ _tag: 'ServiceRefused', reason: 'has_agent_actor' });
-		expect(failureOf(AsyncAgentActorService.open({ database, actorIndex: 0, agent: {}, initialContext, seed: [] }))._tag).toBe('InvalidTomaton');
+		const openedWith = { database, actorCount: 2, ...agentOfApp({ app: drift(), agentNumber: 0 }), seed: [] };
+		expect(failureOf(AsyncAgentActorService.open({ ...openedWith, actorIndex: 1 }))).toMatchObject({ _tag: 'ServiceRefused', reason: 'has_agent_actor' });
+		expect(failureOf(AsyncAgentActorService.open({ ...openedWith, actorIndex: 0, agent: {} }))._tag).toBe('InvalidTomaton');
+		expect(failureOf(AsyncAgentActorService.open({ ...openedWith, actorIndex: 0, init: {} }))._tag).toBe('InvalidTomaton');
 		expect(rows()).toHaveLength(1);
+	});
+
+	it("runs the agent's init.json once, with the actor's own config, and keeps what it left", async () => {
+		const app = changedDrift(({ agents: [{ init, defaultConfig }] }) => {
+			Object.assign(init.$defs.Config, { properties: { askedCount: { type: 'integer', minimum: 0, maximum: 9 } }, required: ['askedCount'] });
+			init.states.start.assigns = [{ path: as('ctx.askedCount', 'ctx'), value: as('ctx.askedCount + config.askedCount + 10 * size(actors) + 100 * actorIndex', 'ctx', 'config', 'actors', 'actorIndex') }];
+			defaultConfig.askedCount = 7;
+		});
+		const { database, rows } = await openedAgent(app);
+		expect(rows()[0]?.context).toEqual({ askedCount: 127, step: 0 });
+		given(given(AsyncAgentActorService.resume({ database, actorIndex: 1 })).save());
+		expect(rows()[0]?.context).toEqual({ askedCount: 127, step: 0 });
+	});
+
+	it("fails with ActorFailed when the agent's init.json fails, and writes nothing", async () => {
+		const app = changedDrift(({ agents }) => agents[0].init.states.start.assigns.push({ path: as('ctx.step', 'ctx'), value: as('1 / ctx.step', 'ctx') }));
+		const database = await emptyDatabase();
+		expect(failureOf(AsyncAgentActorService.open({ database, actorIndex: 1, actorCount: 2, ...agentOfApp({ app, agentNumber: 0 }), seed: [] }))).toMatchObject({ _tag: 'ActorFailed', actorIndex: 1, path: 'init.states.start.assigns[0].value' });
+		expect(database.select().from(asyncAgentActor).all()).toEqual([]);
 	});
 });
 

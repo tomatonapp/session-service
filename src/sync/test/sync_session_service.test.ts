@@ -1,5 +1,5 @@
 /** The front door of one session kept in one database: what each call writes, gives and refuses, and that a session proceeded by the calls is the session proceeded in memory. */
-import { type Draft, guess, ownNumber, PASS, pickUp, take, type TestApp } from '@tomatonapp/tomaton-app/test';
+import { allAtOnce, type Draft, guess, nameNumber, ownNumber, PASS, pickUp, take, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { asc } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +28,7 @@ const reasonOf = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<
 describe('SyncSessionService.open', () => {
 	it("writes the session's tables: how it was started, where it stands, and the start of the record", async () => {
 		const database = await emptyDatabase();
-		given(SyncSessionService.open({ database, app: pickUp(), actorCount: 3, seeds: seedsOf({ seed: 5, actorCount: 3 }), listeners: [] }));
+		given(SyncSessionService.open({ database, app: pickUp(), config: {}, actorCount: 3, seeds: seedsOf({ seed: 5, actorCount: 3 }), listeners: [] }));
 		expect(database.select({ actorCount: sessionStart.actorCount, seeds: sessionStart.seeds }).from(sessionStart).all()).toEqual([{ actorCount: 3, seeds: seedsOf({ seed: 5, actorCount: 3 }) }]);
 		expect(database.select({ scene: sessionStanding.scene, isOver: sessionStanding.isOver, activeActors: sessionStanding.activeActors }).from(sessionStanding).all()).toEqual([
 			{ scene: 1, isOver: false, activeActors: [0] },
@@ -38,7 +38,7 @@ describe('SyncSessionService.open', () => {
 
 	it('gives the service, and the scene report of the start: what it recorded, the scene, and the state of each actor the scene waits for', async () => {
 		const database = await emptyDatabase();
-		const { service, sceneReport } = given(SyncSessionService.open({ database, app: EVERYONE_ACTIVE, actorCount: 2, seeds: seedsOf({ seed: 5, actorCount: 2 }), listeners: [] }));
+		const { service, sceneReport } = given(SyncSessionService.open({ database, app: EVERYONE_ACTIVE, config: {}, actorCount: 2, seeds: seedsOf({ seed: 5, actorCount: 2 }), listeners: [] }));
 		expect([given(service.isOver()), sceneReport.recorded.map(({ type }) => type), sceneReport.scene, sceneReport.isOver, sceneReport.failure]).toEqual([false, ['start'], 1, false, undefined]);
 		expect(sceneReport.actorStatesYetToSubmit.map(({ actorIndex, isActive }) => [actorIndex, isActive])).toEqual([
 			[0, true],
@@ -56,11 +56,23 @@ describe('SyncSessionService.open', () => {
 
 	it('refuses a database that has a session, and writes nothing more', async () => {
 		const { database } = await startedSession({ agentNumbers: [undefined, TAKES_ONE] });
-		expect(reasonOf(SyncSessionService.open({ database, app: pickUp(), actorCount: 2, seeds: seedsOf({ seed: 1, actorCount: 2 }), listeners: [] }))).toBe('has_session');
+		expect(reasonOf(SyncSessionService.open({ database, app: pickUp(), config: {}, actorCount: 2, seeds: seedsOf({ seed: 1, actorCount: 2 }), listeners: [] }))).toBe('has_session');
 		expect(database.select().from(recordLine).all()).toHaveLength(1);
 	});
 
-	it('keeps main.json, and neither init.json nor the initial context', async () => {
+	it('prepares the session with the config, which a session resumed goes on with', async () => {
+		const database = await emptyDatabase();
+		const app = allAtOnce();
+		const config = { sceneCount: 1, startingScore: 'own-index', isAnyNumberAdded: true };
+		given(SyncSessionService.open({ database, app, config, actorCount: 2, seeds: seedsOf({ seed: 5, actorCount: 2 }), listeners: [] }));
+		const service = given(SyncSessionService.resume(database));
+		for (const actorIndex of [0, 1]) {
+			given(service.submit({ actorIndex, scene: 1, action: nameNumber(7) }));
+		}
+		expect(given(service.performScene({ listeners: [] })).recorded.at(-1)).toMatchObject({ type: 'end', scenes: 1, result: [7, 8] });
+	});
+
+	it('keeps main.json, and neither init.json, the initial context nor the config', async () => {
 		const { database } = await startedSession({ agentNumbers: [undefined, undefined] });
 		expect(database.select().from(sessionStart).all()).toEqual([{ id: 1, main: pickUp().main, actorCount: 2, seeds: seedsOf({ seed: 5, actorCount: 2 }) }]);
 	});
@@ -74,7 +86,7 @@ describe('SyncSessionService.open', () => {
 	it('writes nothing when the session cannot be opened: a main.json that is no tomaton, seeds without one for each actor, a listener who is no actor, or rules that fail at the start', async () => {
 		const database = await emptyDatabase();
 		const opened = ({ app = pickUp(), seedsFor = 2, listeners = [] }: { readonly app?: Pick<TestApp, 'main' | 'init' | 'initialContext'>; readonly seedsFor?: number; readonly listeners?: ReadonlyArray<number> }) =>
-			SyncSessionService.open({ database, app, actorCount: 2, seeds: seedsOf({ seed: 1, actorCount: seedsFor }), listeners });
+			SyncSessionService.open({ database, app, config: {}, actorCount: 2, seeds: seedsOf({ seed: 1, actorCount: seedsFor }), listeners });
 		expect([
 			reasonOf(opened({ app: { ...pickUp(), main: { schemaVersion: 1 } } })),
 			reasonOf(opened({ app: { ...pickUp(), init: { schemaVersion: 1 } } })),

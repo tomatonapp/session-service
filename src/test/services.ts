@@ -10,11 +10,9 @@ import { AgentActorService, sessionFailureOfAgent } from '../sync/agent_actor_se
 import { IN_MEMORY, openSessionDatabase } from '../node/index.ts';
 import { ActionSequencer } from '../sync/session/action_sequencer.ts';
 import type { ActorAction } from '../shared/actors/actors.ts';
-import { AgentActor } from '../shared/actors/agent_actor.ts';
-import { makeSeededTomaton } from '../shared/tomaton/seeded_tomaton.ts';
 import { type Seeds, seedsOf } from '../shared/tomaton/seeds.ts';
 import { type SessionRecord, secretLineOf } from '../sync/session/session_record.ts';
-import { chosenFromState, given, sessionTomatonOf } from './sessions.ts';
+import { chosenFromState, given, openingAgentActor, sessionTomatonOf } from './sessions.ts';
 import { type SceneReport, SyncSessionService } from '../sync/sync_session_service.ts';
 import type { SessionDatabase } from '../shared/database/session_tables.ts';
 
@@ -42,24 +40,24 @@ export interface Services {
 	readonly agentActorServices: ReadonlyMap<number, AgentActorService>;
 }
 
-/** The agent of `app` numbered `agentNumber`, with its initial context. */
+/** The agent of `app` numbered `agentNumber` as an agent actor is opened with it, with its default config. */
 export const agentOfApp = ({ app, agentNumber }: { readonly app: TestApp; readonly agentNumber: number }) => {
 	const found = app.agents[agentNumber];
 	if (found === undefined) {
 		throw new Error(`the app has no agent ${agentNumber}`);
 	}
-	return { agent: found.agent, initialContext: found.initialContext };
+	return { agent: found.agent, init: found.init, initialContext: found.initialContext, config: found.defaultConfig };
 };
 
 /** Opens a session in `database`, and an agent actor for each actor with an agent; gives the services and the scene report of the start. */
 export const openIn = ({ database, agentNumbers, app = pickUp(), seed = 5, listeners = [] }: Started & { readonly database: SessionDatabase }) =>
 	Effect.gen(function* () {
 		const seeds = seedsOf({ seed, actorCount: agentNumbers.length });
-		const { service, sceneReport } = yield* SyncSessionService.open({ database, app, actorCount: agentNumbers.length, seeds, listeners });
+		const { service, sceneReport } = yield* SyncSessionService.open({ database, app, config: app.defaultConfig, actorCount: agentNumbers.length, seeds, listeners });
 		const agentActorServices = new Map<number, AgentActorService>();
 		for (const [actorIndex, agentNumber] of agentNumbers.entries()) {
 			if (agentNumber !== undefined) {
-				agentActorServices.set(actorIndex, yield* AgentActorService.open({ database, actorIndex, ...agentOfApp({ app, agentNumber }), seed: seeds.actorSeeds[actorIndex] ?? [] }));
+				agentActorServices.set(actorIndex, yield* AgentActorService.open({ database, actorIndex, actorCount: agentNumbers.length, ...agentOfApp({ app, agentNumber }), seed: seeds.actorSeeds[actorIndex] ?? [] }));
 			}
 		}
 		const services: Services = { service, agentActorServices };
@@ -141,13 +139,12 @@ export const proceedSession = (servicesOf: () => Services) =>
 /** A session proceeded in memory by its sequencer alone, as far as its agents and `personActions`, in order, take it. */
 export const proceededInMemory = ({ agentNumbers, app = pickUp(), seed = 5, personActions = [] }: Started & { readonly personActions?: ReadonlyArray<ActorAction> }): ActionSequencer => {
 	const seeds: Seeds = seedsOf({ seed, actorCount: agentNumbers.length });
-	const sequencer = given(ActionSequencer.open({ sessionTomaton: sessionTomatonOf({ app, actorCount: agentNumbers.length }), init: app.init, initialContext: app.initialContext, seed: seeds.sessionSeed, orderSeed: seeds.orderSeed }));
+	const sequencer = given(ActionSequencer.open({ sessionTomaton: sessionTomatonOf({ app, actorCount: agentNumbers.length }), init: app.init, initialContext: app.initialContext, config: app.defaultConfig, seed: seeds.sessionSeed, orderSeed: seeds.orderSeed }));
 	const agentActors = agentNumbers.map((agentNumber, actorIndex) => {
 		if (agentNumber === undefined) {
 			return undefined;
 		}
-		const { agent, initialContext } = agentOfApp({ app, agentNumber });
-		return AgentActor.open({ agent: given(makeSeededTomaton(agent)), initialContext, seed: seeds.actorSeeds[actorIndex] ?? [] });
+		return given(openingAgentActor({ ...agentOfApp({ app, agentNumber }), actorIndex, actorCount: agentNumbers.length, seed: seeds.actorSeeds[actorIndex] ?? [] }));
 	});
 	const left = [...personActions];
 	/** The action of one actor, or none for a person who has none left. */

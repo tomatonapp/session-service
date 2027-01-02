@@ -1,10 +1,12 @@
 /** What the tests of `shared/` and `sync/` share: sessions of the test apps of `@tomatonapp/tomaton-app`, changed where a test needs it, and proceeded in memory. */
 import type { CelValue } from '@tomatonapp/tomaton';
-import type { RandomState } from '@tomatonapp/tomaton-app';
+import type { Config, RandomState } from '@tomatonapp/tomaton-app';
 import { type Draft, pickUp, type TestApp } from '@tomatonapp/tomaton-app/test';
 import { Effect } from 'effect';
 import { ActionSequencer } from '../sync/session/action_sequencer.ts';
 import type { ActorState, TomatonAction } from '../shared/actors/actors.ts';
+import { AgentActor } from '../shared/actors/agent_actor.ts';
+import { makeSeededTomaton } from '../shared/tomaton/seeded_tomaton.ts';
 import type { SessionRecord } from '../sync/session/session_record.ts';
 import { makeSessionTomaton, type SessionTomaton } from '../shared/rules/session_tomaton.ts';
 
@@ -16,6 +18,17 @@ export const failureOf = <Value, Failure>(effect: Effect.Effect<Value, Failure>)
 
 /** What an agent actor of a sync session is given to choose its action from `state`. */
 export const chosenFromState = ({ actorIndex, actorCount, info }: ActorState) => ({ actorIndex, actorCount, chosenFrom: { info: info as CelValue } });
+
+/** The Effect that opens an agent actor in memory, from the JSON of its agent's files. */
+export const openingAgentActor = ({ agent, init, ...openedWith }: {
+	readonly agent: unknown;
+	readonly init: unknown;
+	readonly initialContext: unknown;
+	readonly config: Config;
+	readonly actorIndex: number;
+	readonly actorCount: number;
+	readonly seed: ReadonlyArray<number>;
+}) => AgentActor.open({ agent: given(makeSeededTomaton(agent)), init: given(makeSeededTomaton(init)), ...openedWith });
 
 /** An expression, with the names it uses. */
 export const as = (expression: string, ...scope: ReadonlyArray<string>) => ({ expression, scope });
@@ -73,7 +86,7 @@ export interface OpenedWith {
 
 /** The Effect that opens a sequencer. */
 export const opening = ({ app = pickUp(), actorCount = 3, seed = [7, 0, 0, 0], orderSeed = [7, 1, 0, 0], ...rest }: OpenedWith) =>
-	ActionSequencer.open({ sessionTomaton: sessionTomatonOf({ app, actorCount }), init: app.init, initialContext: app.initialContext, seed, orderSeed, ...rest });
+	ActionSequencer.open({ sessionTomaton: sessionTomatonOf({ app, actorCount }), init: app.init, initialContext: app.initialContext, config: app.defaultConfig, seed, orderSeed, ...rest });
 
 export const opened = (openedWith: OpenedWith = {}): ActionSequencer => given(opening(openedWith));
 

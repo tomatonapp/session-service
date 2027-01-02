@@ -7,7 +7,7 @@
  * never waits: every Effect of it can be run with `Effect.runSync`.
  */
 import type { TomatonFailed } from '@tomatonapp/tomaton';
-import { type RandomState, seedRandom } from '@tomatonapp/tomaton-app';
+import { type Config, type RandomState, seedRandom } from '@tomatonapp/tomaton-app';
 import { Effect, Schema } from 'effect';
 import { type ActorAction, type ActorState, AUDIENCE, type TomatonAction } from '../../shared/actors/actors.ts';
 import { jsonSizeOf } from '../../shared/tomaton/json_size.ts';
@@ -107,8 +107,8 @@ export class ActionSequencer {
 
 	/**
 	 * Starts a session: prepares its first state from `initialContext` with
-	 * `init`, the JSON of `init.json`, and records the start, with its first
-	 * views, and the end too when it is over already. `seed` is the session's
+	 * `init`, the JSON of `init.json`, and `config`, and records the start, with
+	 * its first views, and the end too when it is over already. `seed` is the session's
 	 * and `orderSeed` what the order of each scene's actions is drawn from,
 	 * each up to four 32-bit numbers; `sceneLimit` is how many scenes are
 	 * performed in the session. Fails when the start does: there is no session
@@ -118,6 +118,7 @@ export class ActionSequencer {
 		sessionTomaton,
 		init,
 		initialContext,
+		config,
 		seed,
 		orderSeed,
 		sceneLimit = DEFAULT_SCENE_LIMIT,
@@ -125,12 +126,13 @@ export class ActionSequencer {
 		readonly sessionTomaton: SessionTomaton;
 		readonly init: unknown;
 		readonly initialContext: unknown;
+		readonly config: Config;
 		readonly seed: ReadonlyArray<number>;
 		readonly orderSeed: ReadonlyArray<number>;
 		readonly sceneLimit?: number;
 	}) {
 		return Effect.gen(function* () {
-			const state = yield* prepareState({ init, initialContext, actorCount: sessionTomaton.actorCount, random: seedRandom(seed) });
+			const state = yield* prepareState({ init, initialContext, config, actorCount: sessionTomaton.actorCount, random: seedRandom(seed) });
 			const sequencer = new ActionSequencer({ sessionTomaton, state, orderRandom: seedRandom(orderSeed), scene: 1, sceneLimit });
 			yield* sequencer.#recordStart();
 			yield* sequencer.#renewStanding([]);

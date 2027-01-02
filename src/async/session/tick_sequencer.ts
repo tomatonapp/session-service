@@ -6,7 +6,7 @@
  * whoever holds the sequencer says when each is performed. It never waits:
  * every Effect of it can be run with `Effect.runSync`.
  */
-import { type RandomState, seedRandom } from '@tomatonapp/tomaton-app';
+import { type Config, type RandomState, seedRandom } from '@tomatonapp/tomaton-app';
 import { Effect, Schema } from 'effect';
 import { type ActorAction, REVEALED, type TomatonAction } from '../../shared/actors/actors.ts';
 import { recordedFailureOf, Refused, type SessionFailure } from '../../shared/rules/session_failure.ts';
@@ -101,19 +101,20 @@ export class TickSequencer {
 
 	/**
 	 * Starts a session, at 0 ms, and gives its sequencer with the report of the
-	 * start. `seed` is the session's and `orderSeed` what the order of each
-	 * tick's actions is drawn from, each up to four 32-bit numbers. Fails when
+	 * start. `config` is what was chosen for the session, `seed` is the
+	 * session's, and `orderSeed` what the order of each tick's actions is drawn from, each up to four 32-bit numbers. Fails when
 	 * the start does: there is no session yet that could end in it.
 	 */
 	static open({
 		sessionTomaton,
 		init,
 		initialContext,
+		config,
 		seed,
 		orderSeed,
-	}: Omit<SessionApp, 'main'> & { readonly sessionTomaton: AsyncSessionTomaton; readonly seed: ReadonlyArray<number>; readonly orderSeed: ReadonlyArray<number> }) {
+	}: Omit<SessionApp, 'main'> & { readonly sessionTomaton: AsyncSessionTomaton; readonly config: Config; readonly seed: ReadonlyArray<number>; readonly orderSeed: ReadonlyArray<number> }) {
 		return Effect.gen(function* () {
-			const state = yield* prepareAsyncState({ sessionTomaton, init, initialContext, random: seedRandom(seed) });
+			const state = yield* prepareAsyncState({ sessionTomaton, init, initialContext, config, random: seedRandom(seed) });
 			const viewerViews = yield* readViewsOfStart({ sessionTomaton, state });
 			const sequencer = new TickSequencer({ sessionTomaton, state, orderRandom: seedRandom(orderSeed), elapsedMilliseconds: 0 });
 			const shown = sequencer.#shownAt({ viewerViews, elapsedMilliseconds: 0 });
